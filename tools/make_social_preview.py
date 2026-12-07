@@ -3,7 +3,8 @@ tagline on the left, a strip of shader stills on the right.
 
     python tools/make_social_preview.py [out.png]   (default: assets/social-preview.png)
 
-Needs the stills from tools/render_stills.py (docs/img/shaders) and, for the
+Needs the stills from tools/render_stills.py (the website repository's
+img/shaders, ../glimsqrlbiz/public/img/shaders) and, for the
 lettering, Segoe UI (Windows) or Helvetica (macOS).
 """
 import os
@@ -12,6 +13,8 @@ import sys
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# The website's repository (bzsqrl/glimsqrlbiz), checked out beside this one.
+WEBSITE = os.path.join(os.path.dirname(ROOT), "glimsqrlbiz", "public")
 W, H = 1280, 640
 BG = (11, 13, 18)
 FG = (232, 234, 240)
@@ -44,7 +47,7 @@ def main():
     tile_w, tile_h, gap = 300, 169, 14
     grid = Image.new("RGBA", (2 * tile_w + gap, 3 * tile_h + 2 * gap), (0, 0, 0, 0))
     for i, name in enumerate(STILLS):
-        still = Image.open(os.path.join(ROOT, "docs", "img", "shaders", name + ".jpg")).convert("RGB")
+        still = Image.open(os.path.join(WEBSITE, "img", "shaders", name + ".jpg")).convert("RGB")
         tile = rounded(still.resize((tile_w, tile_h), Image.LANCZOS), 12)
         grid.paste(tile, ((i % 2) * (tile_w + gap), (i // 2) * (tile_h + gap)), tile)
     grid = grid.rotate(-8, resample=Image.BICUBIC, expand=True)

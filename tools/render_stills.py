@@ -1,6 +1,9 @@
 """Render a still of each shader in original-shaders/ for the website gallery.
 
-    python tools/render_stills.py [out_dir]     (default: docs/img/shaders)
+    python tools/render_stills.py [out_dir]
+
+out_dir defaults to the website repository's img/shaders folder
+(../glimsqrlbiz/public/img/shaders, beside this repository).
 
 Each shader runs for a few seconds first, so the feedback shaders have built up.
 Transparent pixels are laid over the site's background colour.
@@ -11,6 +14,8 @@ import sys
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# The website's repository (bzsqrl/glimsqrlbiz), checked out beside this one.
+WEBSITE = os.path.join(os.path.dirname(ROOT), "glimsqrlbiz", "public")
 sys.path.insert(0, ROOT)
 
 from glim import pipeline, validate as V  # noqa: E402
@@ -21,7 +26,7 @@ BACKGROUND = (11, 13, 18)
 
 
 def main():
-    out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "docs", "img", "shaders")
+    out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(WEBSITE, "img", "shaders")
     os.makedirs(out, exist_ok=True)
     src = os.path.join(ROOT, "original-shaders")
     for fname in sorted(os.listdir(src)):
