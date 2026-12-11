@@ -11,6 +11,7 @@ from tkinter import ttk
 
 import customtkinter as ctk
 
+import swipe
 import theme as T
 
 BG = T.INSET            # the scrollable parameter list
@@ -89,13 +90,25 @@ def entry(parent, chars):
 class Scale(ttk.Scale):
     """A slider that behaves like CTkSlider: set() doesn't call the command (ttk's
     does, which would save every default as an edit), and a click on the track
-    jumps there (ttk moves one unit) and can be dragged on from there."""
+    jumps there (ttk moves one unit) and can be dragged on from there. On macOS a
+    sideways two-finger swipe moves it (swipe.py)."""
 
     def __init__(self, parent, lo, hi, command=None):
         self._command, self._quiet = command, False
         super().__init__(parent, from_=lo, to=hi, orient="horizontal", style="GLim.Horizontal.TScale",
                          command=self._changed)
         self.bind("<Button-1>", self._jump, add=True)
+        swipe.attach(self, "horizontal", self.swipe_step)
+
+    def swipe_step(self, steps, factor=1.0):
+        """Move by `steps` steps of 1% of the range (times factor), within it,
+        calling the command as a drag does. Also for the value readout's swipes."""
+        if self.instate(["disabled"]):
+            return
+        lo, hi = sorted((float(self.cget("from")), float(self.cget("to"))))
+        value = min(max(self.get() + steps * factor * (hi - lo) / 100.0, lo), hi)
+        if value != self.get():
+            super().set(value)          # calls the command
 
     def _changed(self, v):
         if not self._quiet and self._command:

@@ -1,0 +1,9 @@
+# GitHub's "New issue" page for GLim: the two forms below, and these links.
+blank_issues_enabled: false
+contact_links:
+  - name: GLim user manual
+    url: https://glim.sqrl.biz/USER_MANUAL
+    about: Installing GLim, using it, and Troubleshooting for common problems.
+  - name: Downloads
+    url: https://github.com/bzsqrl/GLim/releases
+    about: The newest version for Windows and macOS. A problem may already be fixed there.

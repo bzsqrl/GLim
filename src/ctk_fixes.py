@@ -10,7 +10,14 @@ set, but that flag is unreliable, so clicks were silently ignored:
   nothing until the mouse left the button and came back.
 The fix asks where the pointer is at release instead: inside the button runs the
 command (dragging off a button before letting go still cancels, as before).
-The CTkSegmentedButton tabs are CTkButtons too."""
+The CTkSegmentedButton tabs are CTkButtons too.
+
+CTkScrollableFrame (the Studio tab's parameter list) was written for Tk 8.6.
+On macOS, Tk 9 sends a mouse-wheel delta of ±120 per notch, which it scrolled
+as 120 lines (straight to the end), and sends trackpad scrolling as
+<TouchpadScroll>, which it doesn't bind, so two-finger scrolling did nothing.
+The fix scrolls a few lines per notch, and the trackpad by the pixels it moved."""
+import sys
 import tkinter
 
 import customtkinter as ctk
@@ -39,5 +46,48 @@ def _on_release(self, event=None):
         self._command()
 
 
+def _tk9_mac(widget):
+    return sys.platform == "darwin" and int(float(widget.tk.call("info", "tclversion"))) >= 9
+
+
+_ScrollableFrame = ctk.CTkScrollableFrame
+_frame_init = _ScrollableFrame.__init__
+_frame_wheel = _ScrollableFrame._mouse_wheel_all
+
+
+def _scrollable_init(self, *args, **kwargs):
+    _frame_init(self, *args, **kwargs)
+    if _tk9_mac(self):
+        self.bind_all("<TouchpadScroll>", self._touchpad_scroll_all, add=True)
+
+
+def _mouse_wheel_all(self, event):
+    if _tk9_mac(self):
+        # 3 scroll units (about 20 px) per notch of 120; a fast spin sends more
+        event.delta = int(event.delta / 40) or (1 if event.delta > 0 else -1)
+    _frame_wheel(self, event)
+
+
+def _touchpad_scroll_all(self, event):
+    try:
+        if not self.winfo_exists() or not self._check_if_valid_scroll(event.widget):
+            return
+    except (AttributeError, tkinter.TclError):
+        return
+    canvas = self._parent_canvas
+    top, bottom = canvas.yview()
+    if (top, bottom) == (0.0, 1.0):
+        return
+    _, delta_y = (int(v) for v in self.tk.splitlist(self.tk.call("tk::PreciseScrollDeltas", event.delta)))
+    region = canvas.cget("scrollregion").split()
+    height = float(region[3]) - float(region[1]) if len(region) == 4 else 0
+    if delta_y and height > 0:
+        # yview fractions are of the whole scroll region: convert pixels by its height
+        canvas.yview_moveto(top - delta_y / height)
+
+
 def apply():
     ctk.CTkButton._on_release = _on_release
+    _ScrollableFrame.__init__ = _scrollable_init
+    _ScrollableFrame._mouse_wheel_all = _mouse_wheel_all
+    _ScrollableFrame._touchpad_scroll_all = _touchpad_scroll_all

@@ -50,13 +50,15 @@ Each shader is converted, compiled and rendered on this computer's GPU (use `ven
 
 ### Packaging
 
-`pip install pyinstaller`, then `python compile.py` builds `dist/GLim.exe` or `dist/GLim.app` and copies the rest of the package next to it. `GLim.exe --selftest <shader> <folder>` (on macOS, `GLim.app/Contents/MacOS/GLim --selftest …`) runs a headless check and writes `selftest.log`.
+`requirements.txt` includes PyInstaller; `python compile.py` builds `dist/GLim.exe` or `dist/GLim.app` and copies the rest of the package next to it. `GLim.exe --selftest <shader> <folder>` (on macOS, `GLim.app/Contents/MacOS/GLim --selftest …`) runs a headless check and writes `selftest.log`.
+
+**Mac release:** `sh mac_release.sh` builds GLim.app signed with the keychain's Developer ID Application certificate and the hardened runtime, checks every binary's signature, runs the self-test, notarizes and staples the app (notarytool profile `whorld-notary`, or `GLIM_NOTARY_PROFILE`), and writes `_release/GLim-<version>-macos.zip`. The bundle ID is `biz.sqrl.glim`: don't change it, because macOS ties permissions such as Local Network access to it.
 
 ## Layout
 
 | Path | What |
 | :-- | :-- |
-| `glim/` | Core library: conversion, GLSL and ISF emitters, GPU validation and preview, plugin builder, command line |
+| `glim/` | Core library: conversion, GLSL and ISF emitters, GPU validation and preview, plugin builder, update check (`updates.py`), command line |
 | `src/` | The GUI (`main_gui.py`, `editor_panel.py`) and OSC remote control (`osc_remote.py`) |
 | `templates/ffgl/` | The C++ FFGL plugin runtime, driven by a generated `ShaderData.h` |
 | `boilerplates/ffgl/` | The Resolume FFGL SDK, vendored (BSD license, see its `LICENSE.md`) |

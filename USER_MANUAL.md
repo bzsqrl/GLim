@@ -67,9 +67,7 @@ Without them, **Build FFGL** says what's missing and where to get it.
 ## Installing on macOS
 
 1. Double-click the zip to unpack it, and drag **GLim.app** to your **Applications** folder (or wherever you like).
-2. The app isn't notarized by Apple yet, so macOS blocks it the first time. Double-click it, and click **Done** (or **OK**) when macOS says it can't verify it. Then open **System Settings → Privacy & Security**, scroll down to the message about GLim, click **Open Anyway**, and confirm with your password. macOS asks only once.
-   - On macOS 14 you can instead right-click the app and choose **Open**.
-   - Or, in Terminal: `xattr -dr com.apple.quarantine /Applications/GLim.app`
+2. Double-click GLim.app. GLim is signed and notarized by Apple, so the first time macOS only asks whether you want to open an app downloaded from the Internet: click **Open**.
 3. When GLim first uses the network (remote control or NDI), macOS asks whether it may find devices on your local network: click **Allow**.
 4. When you first build a plugin, macOS may ask once for access to your Documents folder (GLim looks there for Resolume's *Extra Effects* folder): click **Allow**.
 
@@ -99,11 +97,13 @@ GLim saves each shader's settings (slider values, ranges, names) in a `<shader>.
 
 ## Updating and uninstalling
 
+**Update checks:** once a day, a few seconds after it starts, GLim asks GitHub whether a newer version has been released. If there is one, it shows what's new, with a **Download…** button that opens the release page; **Skip This Version** stops it asking about that one. If you're running a beta, you're offered betas too; otherwise only full releases. Nothing appears while the output is fullscreen: it waits until you leave fullscreen. **Check for Updates** (at the right of the Log heading, or in the GLim menu on macOS) checks now, and the **Check for updates automatically** box in its window turns the daily check off or on.
+
 **To update**, replace GLim.exe (or GLim.app) with the new one. Your shaders' settings stay, since they're next to the shaders. If the TouchOSC layouts changed, copy them to your phone or tablet again: TouchOSC keeps its own copy.
 
 **To uninstall**, delete GLim.exe (or GLim.app). GLim installs nothing else, but it leaves:
 - its build workspace: `%LOCALAPPDATA%\GLim` (macOS: `~/Library/Caches/GLim`);
-- its preferences (the folders you last chose to save into): `%APPDATA%\GLim` (macOS: `~/Library/Application Support/GLim`);
+- its preferences (the folders you last chose to save into, and the update-check settings) and its log, `GLim.log`: `%APPDATA%\GLim` (macOS: `~/Library/Application Support/GLim`);
 - the `.glim.json` settings files next to your shaders.
 
 The Build Tools, Command Line Tools and CMake are uninstalled separately, if you installed them for GLim.
@@ -154,7 +154,7 @@ In the queue, select rows with a click (Shift/Ctrl-click for several), or press 
 Open a shader with **+** (or paste one) and click **Analyze** (or press Ctrl+Enter; ⌘+Enter on macOS): it processes the code, loads it into the preview and measures its GPU load. After editing the code, Analyze processes it again; with the code unchanged it only measures. **Build FFGL (.dll)** (`.bundle` on macOS) then makes the plugin and **Export ISF (.fs)** the ISF file, as on the Queue tab. The disk button next to **+** saves the code as a `.txt` or `.fs` file. You get:
 - **Live preview.** Rendered on your GPU the same way the plugin renders it.
   - **Fullscreen:** click **⛶**, double-click the preview, or press **Ctrl+F** (⌘F on macOS) to fill the monitor GLim is on; press **Esc**, **Ctrl+F** / ⌘F again, or double-click to return.
-  - **Output window (multi-monitor):** click **⧉** (left of ⛶) to show the live render in its own window, opened on another monitor if you have one. Move and resize it like any window; GLim stays usable, and slider changes show up live. Double-click it or press **Ctrl+F** / ⌘F (in it, or in GLim) to make it fullscreen on the monitor it's on; **Esc** goes back to the window. The **⧉** button is a toggle (highlighted while the window is open): press it again, or use the window's close button, to close it. While the output is fullscreen the button does nothing; press Esc first.
+  - **Output window (multi-monitor):** click **⧉** (left of ⛶) to show the live render in its own window, opened on another monitor if you have one. Move and resize it like any window; it stays on top of GLim's window (and other apps') so clicking GLim doesn't hide it, GLim stays usable, and slider changes show up live. Double-click it or press **Ctrl+F** / ⌘F (in it, or in GLim) to make it fullscreen on the monitor it's on; **Esc** goes back to the window. The **⧉** button is a toggle (highlighted while the window is open): press it again, or use the window's close button, to close it. While the output is fullscreen the button does nothing; press Esc first.
   - **Sending to other apps (Send row, under the preview):** each button is off when GLim starts; click it to turn it on (highlighted) or off. They work together, and on their own: they keep sending when you switch shaders (← / →, the slideshow) or go to the Queue tab, with or without the output window. While one is on, the output window shows the same frames, scaled to fit. Turned on before a shader is loaded, sending starts with the first one.
     - **Spout** (Windows) or **Syphon** (macOS) sends the shader loaded in the Studio tab to other apps on the same computer (Resolume, MadMapper, OBS, TouchDesigner, …) as a source named **GLim**, at 1920×1080, about 60 fps, GPU to GPU.
     - **Remote control:** the controls here and the shader's parameters can also be worked from TouchOSC on a phone, tablet or computer (see *Remote control* below).
@@ -174,6 +174,7 @@ Open a shader with **+** (or paste one) and click **Analyze** (or press Ctrl+Ent
   - Type a value: click the number to the right of a slider, type, and press Enter (Esc cancels). If the value is outside the min/max range, the range widens to fit.
   - Reset a slider to the shader's own default: right-click it (on macOS also Control-click).
   - Nudge a slider with the keyboard: click it (its handle turns amber), then press **←** / **→** to step it by 1/100 of its range (1 for whole numbers). Click anywhere else to release it: ← / → then step through the queue again.
+  - **Two-finger swipes (macOS trackpad):** rest the pointer on a slider and swipe sideways to move it, or swipe up or down on its number (also while you're typing in it) or on its minimum or maximum box to change that. Hold **⌘** while swiping for the finest steps, **⌥** for fine, **⇧** for coarse. A swipe across a slider goes to the control only if it starts over it; one that starts elsewhere, or goes the other way, scrolls the list as usual, and the value doesn't keep moving after your fingers lift.
 - **GPU load.** Under the preview, a bar and readout show how hard the shader works your graphics card, e.g. **29% of 60 fps** and *4.81 ms/frame · ~208 fps max · 1920×1080*.
   - It's the GPU time one frame takes, timed by the graphics card itself (so vsync, the screen and GLim's own work don't count), measured at 1920×1080 over about a second.
   - **Live** (highlighted while on) measures continuously: a new reading about every half second, so it follows slider moves and shader switches as you make them. It measures at 1920×1080 in the background (the preview itself stays small) and pauses while the preview isn't showing, e.g. on the Queue tab. It keeps the graphics card busy, so it's **off** by default: switching shaders (e.g. in a slideshow) then costs as little as possible, nothing is measured unless you press **Analyze**, and results already known (from **Analyze**, **Live**, or the queue's **Analyze**) still show. Turn it on for diagnostics or when comparing shaders. While Live is on, **Analyze** only processes changed code (Live does the measuring).
@@ -367,7 +368,7 @@ GLim sends its state to every address that has sent it a message in the last 30 
 
 **Starting GLim**
 - **Windows protected your PC**, or an antivirus app removes GLim.exe: GLim isn't code-signed yet. Click **More info → Run anyway**; in the antivirus app, restore the file and allow it.
-- **macOS: "GLim can't be opened"** or **"is damaged and can't be opened"**: macOS blocks apps from outside the App Store that aren't notarized. Use **Open Anyway** (see *Installing on macOS*), or run `xattr -dr com.apple.quarantine /Applications/GLim.app` in Terminal.
+- **macOS: "GLim can't be opened"** or **"is damaged and can't be opened"**: versions before 0.9.0-beta.4 weren't notarized. Download the current version from the Releases page. If an older copy is all you have, open **System Settings → Privacy & Security** and click **Open Anyway**, or run `xattr -dr com.apple.quarantine /Applications/GLim.app` in Terminal.
 - **No preview, or the log says *GPU validation unavailable*:** GLim can't use your graphics card's OpenGL 4.1. Install the latest driver from NVIDIA, AMD or Intel (not just the one Windows Update installed). It doesn't work in a virtual machine or over Remote Desktop. On a laptop with two graphics chips, set GLim.exe to *High performance* in Windows *Settings → System → Display → Graphics*.
 
 **Shaders and plugins**
@@ -386,14 +387,16 @@ GLim sends its state to every address that has sent it a message in the last 30 
 
 ## Reporting problems
 
-Report problems, ask questions and suggest ideas on GitHub: **[github.com/bzsqrl/GLim/issues](https://github.com/bzsqrl/GLim/issues)** (a free GitHub account is needed). Please check first whether someone has already reported the same thing.
+Report problems and suggest ideas on GitHub: **[github.com/bzsqrl/GLim/issues](https://github.com/bzsqrl/GLim/issues)** (a free GitHub account is needed). Please check first whether someone has already reported the same thing.
+
+The easiest way is **Report a Bug** or **Request a Feature**, at the right of the Log heading (on macOS also in the **Help** menu). They open GitHub's form in your browser with your GLim version, system and graphics already filled in; **Report a Bug** also shows `GLim.log` in Finder or File Explorer, so you can drag it into the form.
 
 When something goes wrong, please include:
 
 - **What you did, what happened, and what you expected.**
 - **GLim's version:** it's in the title bar and the log's first line (e.g. `GLim 0.9.0-beta.3`).
 - **Your computer:** Windows or macOS version, and the `GPU: …` line from the log.
-- **The log:** click in it, press **Ctrl+A** then **Ctrl+C** (⌘A, ⌘C on macOS), and paste it into the issue.
+- **The log file, `GLim.log`:** it has everything the Log panel showed, plus the details of any error and, if GLim crashed, what it was doing. It's in `%APPDATA%\GLim` (macOS: `~/Library/Application Support/GLim`; in Finder, **Go → Go to Folder…** and paste that). Attach it, or `GLim.old.log` if the problem was a while ago. When something fails, the Log panel shows a line starting with *ERROR* that says where the file is.
 - **The shader**, if it's about one: paste its code, or attach the shader file and its `.glim.json` (if it has one) in a zip.
 - A screenshot, if it's about how something looks.
 
@@ -424,7 +427,7 @@ Attach the `selftest.log` from the `selftest` folder (the plugin it builds there
 ### Running and packaging
 
 - **GUI:** `venv\Scripts\python src\main_gui.py` (macOS: `venv/bin/python src/main_gui.py`). It asks where to write plugins, ISF files and saved code, and remembers the folders in `prefs.json` (`glim/prefs.py`) in `%APPDATA%\GLim` (macOS: `~/Library/Application Support/GLim`). The command line below writes to the project's `output` folder unless you pass `--out`.
-- **Packaged app:** `venv\Scripts\python compile.py` builds `dist\GLim.exe`; on macOS, `venv/bin/python compile.py` builds `dist/GLim.app` (Apple Silicon, signed ad hoc, not notarized). It also copies the rest of the package into `dist`: the `original-shaders` and `touchosc` folders, `LICENSE.txt`, `THIRD_PARTY_NOTICES.txt` (`tools/make_notices.py`: the licenses of what this platform's build bundles) and `USER_MANUAL.html` (`tools/build_manual.py`, from this file). The version is `__version__` in `glim/__init__.py`: it's shown in the title bar, the log and `selftest.log`, and stamped on GLim.exe (*Properties → Details*) and GLim.app. Headless check: `GLim.exe --selftest <shader> <dir>` (macOS: `GLim.app/Contents/MacOS/GLim --selftest <shader> <dir>`) writes `selftest.log` into `<dir>`.
+- **Packaged app:** `venv\Scripts\python compile.py` builds `dist\GLim.exe`; on macOS, `venv/bin/python compile.py` builds `dist/GLim.app` (Apple Silicon, signed ad hoc). For a release, `sh mac_release.sh` builds it signed with the keychain's Developer ID, checks the signatures, runs the self-test, notarizes and staples the app, and writes `_release/GLim-<version>-macos.zip`. It uses the `whorld-notary` notarytool profile (`GLIM_NOTARY_PROFILE` picks another). It also copies the rest of the package into `dist`: the `original-shaders` and `touchosc` folders, `LICENSE.txt`, `THIRD_PARTY_NOTICES.txt` (`tools/make_notices.py`: the licenses of what this platform's build bundles) and `USER_MANUAL.html` (`tools/build_manual.py`, from this file). The version is `__version__` in `glim/__init__.py`: it's shown in the title bar, the log and `selftest.log`, and stamped on GLim.exe (*Properties → Details*) and GLim.app. Headless check: `GLim.exe --selftest <shader> <dir>` (macOS: `GLim.app/Contents/MacOS/GLim --selftest <shader> <dir>`) writes `selftest.log` into `<dir>`.
 - **TouchOSC layouts:** edit `tools/build_touchosc.py` and run `venv\Scripts\python tools\build_touchosc.py`, or edit them in TouchOSC's editor.
 
 ### Command line
@@ -452,4 +455,4 @@ NDI® is a registered trademark of Vizrt NDI AB. GLim uses the NDI® SDK (throug
 
 ## Privacy
 
-GLim doesn't collect any data and doesn't connect to the internet. It uses your local network only for NDI output and for remote control (OSC on UDP port 8000).
+GLim doesn't collect any data. Its only connection to the internet is the update check (see *Updating and uninstalling*): once a day, it downloads GitHub's public list of GLim releases, sending only GLim's version number. Turn it off with the **Check for updates automatically** box. Otherwise it uses your local network only for NDI output and for remote control (OSC on UDP port 8000).

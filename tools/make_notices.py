@@ -44,6 +44,8 @@ COMPONENTS = [
     ("pugixml-cython", "NDI metadata (used by cyndilib)", "pugixml-cython", "pugixml_cython",
      ["dist:LICENSE", "dist:LICENSE-pugixml"], "all"),
     ("python-osc", "OSC remote control", "python-osc", "pythonosc", ["lic:python-osc.txt"], "all"),
+    ("certifi", "certificates for the update check's secure connection to GitHub", "certifi", "certifi",
+     ["dist:LICENSE"], "all"),
     ("packaging", "used by the libraries above", "packaging", "packaging",
      ["dist:LICENSE", "dist:LICENSE.APACHE", "dist:LICENSE.BSD"], "all"),
     ("typing_extensions", "used by the libraries above", "typing_extensions", "typing_extensions",

@@ -1,0 +1,70 @@
+# Report a Bug in GLim opens this form with the fields whose ids are given in
+# the URL already filled in: version, system, gpu (src/main_gui.py, _report).
+name: Bug report
+description: Something in GLim doesn't work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a problem with **GLim**. **Report a Bug** in GLim (at the right of the Log heading, or Help > Report a Bug… on macOS) opens this form with your GLim version, system and graphics already filled in, and shows `GLim.log` so you can drag it in below.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you see, and what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: How can it be made to happen again?
+      placeholder: |
+        1. Add the shader … to the queue
+        2. Click Build FFGL
+        3. …
+  - type: textarea
+    id: shader
+    attributes:
+      label: The shader
+      description: If it's about one shader, paste its code here, or attach the shader file (and its `.glim.json`, if it has one) in a zip.
+      render: glsl
+  - type: textarea
+    id: log
+    attributes:
+      label: GLim.log
+      description: |
+        Drag `GLim.log` here: it has what the Log showed and the details of any error. It's in `%APPDATA%\GLim` on Windows and `~/Library/Application Support/GLim` on macOS (in Finder, Go > Go to Folder…). If GLim won't start, attach the `selftest.log` described in the manual's *Reporting problems*.
+  - type: input
+    id: version
+    attributes:
+      label: GLim version
+      description: In the title bar and the Log's first line.
+      placeholder: "0.9.0-beta.4"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: Windows or macOS version, and the processor.
+      placeholder: "macOS 15.2 (arm64), or Windows 11 (AMD64)"
+    validations:
+      required: true
+  - type: input
+    id: gpu
+    attributes:
+      label: Graphics
+      description: The `GPU:` line from GLim's Log.
+      placeholder: "Apple M1 Max / 4.1 Metal - 88.1"
+  - type: input
+    id: host
+    attributes:
+      label: Host app
+      description: If it's about a plugin or an output, the app and its version, such as "Resolume Arena 7.22" or "MadMapper 6.0".
+  - type: textarea
+    id: files
+    attributes:
+      label: Screenshots
+      description: If it's about how something looks, a screenshot or a short screen recording.

@@ -1,10 +1,20 @@
-customtkinter
-pillow
-tkinterdnd2
-PyOpenGL
-glfw
-SpoutGL; sys_platform == "win32"
-syphon-python[opengl]; sys_platform == "darwin"
-cyndilib
-python-osc
-markdown                # tools/build_manual.py only (not part of the app)
+# The versions GLim was last built and tested with (0.9.0-beta.4, on macOS).
+# The Windows build (Python 3.10) leaves a few unpinned until it's next made.
+# Raise them on purpose, then test (tests/run_corpus.py, the self-test, the
+# app) before a release. What these pull in (numpy, darkdetect, pyobjc, ...)
+# is left to pip.
+customtkinter==6.0.0    # src/ctk_fixes.py patches its internals: check them when raising it
+pillow==13.0.0; sys_platform == "darwin"
+pillow; sys_platform == "win32"             # Windows builds use Python 3.10; Pillow 13 needs 3.11
+tkinterdnd2==0.7.0
+PyOpenGL==3.1.10
+glfw==2.11.0
+SpoutGL; sys_platform == "win32"            # pin it at the next Windows build
+syphon-python[opengl]==0.2.0; sys_platform == "darwin"
+cyndilib==0.1.3
+python-osc==1.10.2
+certifi==2026.11.20     # update checks: trusted certificates for HTTPS
+markdown==3.11.2; sys_platform == "darwin"  # tools/build_manual.py only (not part of the app)
+markdown; sys_platform == "win32"           # 3.11 needs Python 3.11
+pyinstaller==6.22.3     # packaging (compile.py, mac_release.sh)
+pyinstaller-hooks-contrib==2026.9

@@ -5,9 +5,13 @@ main_gui.py – Queue-first layout with drag-and-drop batch processing.
 import customtkinter as ctk
 import gc
 import os
+import platform
+import subprocess
 import sys
 import threading
 import tkinter as tk
+import urllib.parse
+import webbrowser
 from tkinter import ttk
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -16,8 +20,11 @@ from glim import __version__                                       # noqa: E402
 from glim import convert as ffconvert                               # noqa: E402
 from glim import settings as ffsettings                             # noqa: E402
 from glim import prefs as ffprefs                                   # noqa: E402
+from glim import updates as ffupdates                               # noqa: E402
 from editor_panel import EditorPanel, gpu_cache_key, toggle_command    # noqa: E402
 import ctk_fixes                                                       # noqa: E402
+import error_log                                                       # noqa: E402
+import swipe                                                           # noqa: E402
 import theme as T                                                      # noqa: E402
 from osc_remote import OscRemote                                       # noqa: E402
 
@@ -171,6 +178,16 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         self._build_layout()
         # OSC remote control of the Studio tab (e.g. TouchOSC): always on.
         self.osc = OscRemote(self, self.editor, self.log)
+        threading.excepthook = self._thread_exception
+        swipe.install(self)                  # two-finger swipes on sliders (macOS)
+        # Update checks (glim/updates.py): once a day, a few seconds after the
+        # window is up; Check for Updates (Log row, GLim menu on macOS) any time.
+        self._update_checking = False
+        self._update_pending = None          # found while performing fullscreen
+        self._gpu_name = ""                  # the GPU line, for Report a Bug
+        self._add_app_menu()
+        if ffupdates.due():
+            self.after(5000, self.check_for_updates)
         self._set_icon()
         if isinstance(self, ctk.CTk):        # CTk puts its own icon back shortly after start
             self.after(300, self._set_icon)
@@ -209,6 +226,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         try:
             from glim import validate as V
             with V.gpu() as ctx:
+                self._gpu_name = ctx.renderer           # for Report a Bug
                 self.log(f"GPU: {ctx.renderer}")
         except Exception as e:
             self.log(f"GPU validation unavailable ({e}). Shaders will be built without compile checks.")
@@ -252,6 +270,17 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         frame_log.grid(row=2, column=0, padx=20, pady=(0, 14), sticky="ew")
         frame_log.grid_columnconfigure(0, weight=1)
         T.section(frame_log, "Log", anchor="w").grid(row=0, column=0, padx=14, pady=(6, 0), sticky="w")
+        links = ctk.CTkFrame(frame_log, fg_color="transparent")
+        links.grid(row=0, column=0, padx=10, pady=(6, 0), sticky="e")
+
+        def link(text, command):
+            b = ctk.CTkButton(links, text=text, width=0, height=22, font=T.ui(11), fg_color="transparent",
+                              text_color=T.DIM, hover_color=T.BUTTON_HOVER, command=command)
+            b.pack(side="left", padx=(4, 0))
+            return b
+        link("Report a Bug", lambda: self.report("bug_report.yml"))
+        link("Request a Feature", lambda: self.report("feature_request.yml"))
+        self.btn_updates = link("Check for Updates", lambda: self.check_for_updates(manual=True))
         self.textbox_log = ctk.CTkTextbox(frame_log, font=T.mono(12), fg_color=T.PANEL,
                                           text_color=T.LOG, height=110)
         self.textbox_log.grid(row=1, column=0, padx=8, pady=(0, 8), sticky="ew")
@@ -469,9 +498,220 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
             self.textbox_code.delete("1.0", "end")
 
     # -----------------------------------------------------------------------
+    # Updates (glim/updates.py)
+    # -----------------------------------------------------------------------
+    def _add_app_menu(self):
+        """macOS menu bar: Check for Updates… in the GLim menu (Tk's "apple"
+        menu: its items go above Settings, Services, Hide and Quit), then Edit,
+        Window (filled in by macOS) and Help (GLim Help opens the online manual). A menu bar of our own replaces
+        Tk's default one, whose File menu only had Tcl's developer items."""
+        if sys.platform != "darwin":
+            return
+        bar = tk.Menu(self)
+        app_menu = tk.Menu(bar, name="apple", tearoff=0)
+        app_menu.add_command(label="Check for Updates…", command=lambda: self.check_for_updates(manual=True))
+        bar.add_cascade(menu=app_menu)
+
+        def send(event):
+            w = self.focus_get()
+            if w is not None:
+                w.event_generate(event)
+        edit = tk.Menu(bar, tearoff=0)
+        for item in (("Undo", "<<Undo>>", "Command-Z"), ("Redo", "<<Redo>>", "Command-Shift-Z"),
+                     None,
+                     ("Cut", "<<Cut>>", "Command-X"), ("Copy", "<<Copy>>", "Command-C"),
+                     ("Paste", "<<Paste>>", "Command-V"), ("Delete", "<<Clear>>", None),
+                     ("Select All", "<<SelectAll>>", "Command-A")):
+            if item is None:
+                edit.add_separator()
+                continue
+            label, event, key = item
+            edit.add_command(label=label, accelerator=key, command=lambda e=event: send(e))
+        bar.add_cascade(label="Edit", menu=edit)
+        bar.add_cascade(label="Window", menu=tk.Menu(bar, name="window", tearoff=0))
+        # macOS puts "GLim Help" in the Help menu itself; it runs ::tk::mac::ShowHelp
+        help_menu = tk.Menu(bar, name="help", tearoff=0)
+        help_menu.add_command(label="Report a Bug…", command=lambda: self.report("bug_report.yml"))
+        help_menu.add_command(label="Request a Feature…", command=lambda: self.report("feature_request.yml"))
+        bar.add_cascade(label="Help", menu=help_menu)
+        self.createcommand("::tk::mac::ShowHelp",
+                           lambda *args: webbrowser.open("https://glim.sqrl.biz/USER_MANUAL"))
+        tk.Tk.configure(self, menu=bar)
+
+    # -----------------------------------------------------------------------
+    # Report a Bug / Request a Feature (.github/ISSUE_TEMPLATE)
+    # -----------------------------------------------------------------------
+    ISSUES_URL = "https://github.com/bzsqrl/GLim/issues/new"
+
+    @staticmethod
+    def system_name():
+        """The system for bug reports: macOS 15.2 (arm64), Windows 11 (10.0.22631, AMD64)."""
+        if sys.platform == "darwin":
+            return f"macOS {platform.mac_ver()[0]} ({platform.machine()})"
+        if sys.platform == "win32":
+            version = platform.win32_ver()[1]                   # e.g. 10.0.22631
+            try:
+                name = "11" if int(version.split(".")[2]) >= 22000 else platform.release()
+            except (IndexError, ValueError):
+                name = platform.release()
+            return f"Windows {name} ({version}, {platform.machine()})"
+        return platform.platform()
+
+    def report(self, template):
+        """Open a GitHub issue form in the browser with GLim's version, the
+        system and the GPU filled in (a form takes field values from URL
+        parameters named by the fields' ids). For a bug, also show GLim.log
+        in Finder / Explorer, ready to drag into the form."""
+        fields = {"template": template, "version": __version__}
+        if template == "bug_report.yml":
+            fields.update(system=self.system_name(), gpu=self._gpu_name)
+        webbrowser.open(f"{self.ISSUES_URL}?{urllib.parse.urlencode(fields)}")
+        log = error_log.path()
+        if template == "bug_report.yml" and os.path.isfile(log):
+            try:
+                if sys.platform == "darwin":
+                    subprocess.Popen(["open", "-R", log])
+                elif sys.platform == "win32":
+                    subprocess.Popen(["explorer", "/select,", log])
+            except OSError:
+                pass
+
+    def check_for_updates(self, manual=False):
+        """Ask GitHub in the background. By hand (manual=True) every outcome is
+        shown, and a skipped version is offered again; automatically, only a
+        new version, and not while the output is fullscreen."""
+        if self._update_checking:
+            return
+        self._update_checking = True
+        self.btn_updates.configure(state="disabled", text="Checking…")
+        box = {}
+        threading.Thread(target=lambda: box.update(result=ffupdates.check(manual)), daemon=True).start()
+        self._poll_update_check(box, manual)
+
+    def _poll_update_check(self, box, manual):
+        if "result" not in box:                 # Tk is only touched from this thread
+            self.after(200, self._poll_update_check, box, manual)
+            return
+        self._update_checking = False
+        self.btn_updates.configure(state="normal", text="Check for Updates")
+        release, error = box["result"]
+        me = ffupdates.current()
+        if release:
+            self.log(f"{release.title} is available (you have {me.display}): {release.page}")
+            if manual:
+                self._offer_update(release)
+            else:
+                self._update_pending = release
+                self._offer_when_not_performing()
+        elif manual and error:
+            self._update_dialog("GLim couldn't check for updates.",
+                                f"{error}\n\nNew versions are also listed at {ffupdates.RELEASES_PAGE}")
+        elif manual:
+            newest = "the newest" + ("" if me.prerelease else " release")
+            self._update_dialog("GLim is up to date.", f"Version {me.display} is {newest}.")
+
+    def _performing(self):
+        """The output is fullscreen (here or on another monitor): don't interrupt."""
+        fs = getattr(self.editor, "_fs", None)
+        view = fs["view"] if fs else None
+        return bool(view and view.fullscreen and not view.closed)
+
+    def _offer_when_not_performing(self):
+        if self._update_pending is None:
+            return
+        if self._performing():
+            self.after(2000, self._offer_when_not_performing)
+            return
+        release, self._update_pending = self._update_pending, None
+        self._offer_update(release)
+
+    def _offer_update(self, release):
+        me = ffupdates.current()
+        app = "drag GLim.app to Applications, replacing this one" if sys.platform == "darwin" \
+            else "replace GLim.exe with the new one"
+        self._update_dialog(f"{release.title} is available.",
+                            f"You have version {me.display}. Download it from GitHub, then install "
+                            f"it as before: unzip it and {app}.",
+                            notes=ffupdates.summary(release.notes),
+                            buttons=[("Download…", lambda: webbrowser.open(release.page)),
+                                     ("Later", None),
+                                     ("Skip This Version", lambda: ffupdates.skip(release.version))])
+
+    def _update_dialog(self, message, info, notes="", buttons=(("OK", None),)):
+        """A small modal window: message, info, the release notes if any, the
+        automatic-checks switch and the buttons (the first is the default)."""
+        win = ctk.CTkToplevel(self)
+        win.withdraw()
+        win.title("GLim Updates")
+        win.transient(self)
+        win.resizable(False, False)
+        ctk.CTkLabel(win, text=message, font=T.ui(15, "bold"), anchor="w", justify="left",
+                     wraplength=460).pack(fill="x", padx=20, pady=(18, 4))
+        ctk.CTkLabel(win, text=info, font=T.ui(13), text_color=T.DIM, anchor="w", justify="left",
+                     wraplength=460).pack(fill="x", padx=20)
+        if notes:
+            rows = sum(1 + len(line) // 70 for line in notes.split("\n"))    # roughly, once wrapped
+            box = ctk.CTkTextbox(win, width=460, height=min(200, 24 + 17 * rows), font=T.ui(12),
+                                 wrap="word", border_width=1)
+            box.insert("1.0", notes)
+            box.configure(state="disabled")
+            box.pack(padx=20, pady=(12, 0))
+        auto = tk.BooleanVar(value=ffupdates.auto_enabled())
+        ctk.CTkCheckBox(win, text="Check for updates automatically (once a day)", variable=auto,
+                        font=T.ui(12), command=lambda: ffupdates.set_auto(auto.get())
+                        ).pack(anchor="w", padx=20, pady=(12, 0))
+
+        def close(action=None):
+            try:
+                win.grab_release()
+            except tk.TclError:
+                pass
+            win.destroy()
+            if action:
+                action()
+        row = ctk.CTkFrame(win, fg_color="transparent")
+        row.pack(fill="x", padx=20, pady=(16, 18))
+        for i, (label, action) in enumerate(buttons):     # packed right to left: the default rightmost
+            first = i == 0
+            ctk.CTkButton(row, text=label, width=90,
+                          fg_color=T.ACCENT if first else T.BUTTON,
+                          hover_color=T.ACCENT_HOVER if first else T.BUTTON_HOVER,
+                          command=lambda a=action: close(a)).pack(side="right", padx=(8, 0))
+        default = buttons[0][1]
+        win.bind("<Return>", lambda e: close(default))
+        win.bind("<Escape>", lambda e: close())
+        win.protocol("WM_DELETE_WINDOW", close)
+
+        win.update_idletasks()                  # centre over GLim's window
+        x = self.winfo_rootx() + (self.winfo_width() - win.winfo_reqwidth()) // 2
+        y = self.winfo_rooty() + (self.winfo_height() - win.winfo_reqheight()) // 3
+        win.geometry(f"+{max(0, x)}+{max(0, y)}")
+        win.deiconify()
+        win.after(10, lambda: T.colour_title_bar(win))
+        win.lift()
+        win.focus_force()
+        try:
+            win.wait_visibility()
+            win.grab_set()
+        except tk.TclError:
+            pass
+
+    # -----------------------------------------------------------------------
     # Shared log helper
     # -----------------------------------------------------------------------
+    def report_callback_exception(self, exc_type, exc, tb):
+        """An error in a button, key or timer callback: into GLim.log and the Log."""
+        self.log(error_log.error("the window", exc_type, exc, tb))
+
+    def _thread_exception(self, args):
+        """An error in a background thread (threading.excepthook)."""
+        if args.exc_type is SystemExit:
+            return
+        name = args.thread.name if args.thread else "a thread"
+        self._gui_log(error_log.error(name, args.exc_type, args.exc_value, args.exc_traceback))
+
     def log(self, text: str):
+        error_log.write(text)
         tag = T.log_tag(text)
         self.textbox_log.insert("end", f"> {text}\n", tag)
         lines = int(self.textbox_log.index("end-1c").split(".")[0])
@@ -1210,7 +1450,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
 def _selftest(shader, out_dir):
     """Headless check of a (packaged) build: convert, GPU-validate and build one
     shader, then start and stop each way of sending to other apps (the packaged
-    libraries load). Writes selftest.log into out_dir.
+    libraries load) and fetch the releases list as the update check does. Writes selftest.log into out_dir.
     Usage: GLim.exe --selftest <shader> <out_dir>"""
     import traceback
     from glim import validate as V
@@ -1239,6 +1479,12 @@ def _selftest(shader, out_dir):
         lines.append("osc: ok")
     except Exception as e:
         lines.append(f"osc: {e}")
+    try:                                # update check: GitHub answers over HTTPS (bundled certificates)
+        releases = ffupdates.fetch()
+        lines.append(f"updates: ok ({len(releases)} releases, newest {max(r.version for r in releases)})"
+                     if releases else "updates: ok (no releases)")
+    except Exception as e:
+        lines.append(f"updates: {e}")
     with open(os.path.join(out_dir, "selftest.log"), "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
 
@@ -1254,5 +1500,7 @@ if __name__ == "__main__":
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("GLim.GLim")
         except Exception:
             pass
+    error_log.start()
+    sys.excepthook = lambda t, e, tb: error_log.error("startup", t, e, tb)
     app = GLimApp()
     app.mainloop()

@@ -700,6 +700,7 @@ class OutputView:
             self.win = glfw.create_window(w, h, self.TITLE, None, ctx.win)
             if self.win:
                 glfw.set_window_pos(self.win, mx + (mw - w) // 2, my + (mh - h) // 2)
+                self._float()
                 glfw.show_window(self.win)
         else:
             vm = glfw.get_video_mode(home)
@@ -749,6 +750,15 @@ class OutputView:
         self.refresh = max(30, glfw.get_video_mode(_monitor_at(glfw, (x + w // 2, y + h // 2))).refresh_rate or 60)
 
     # ── Fullscreen on/off ──
+    def _float(self):
+        """Keep the output window above GLim's window (and other apps'), so
+        clicking or swiping GLim's controls doesn't send it behind (the user's
+        request, 2026-12-11)."""
+        if sys.platform == "darwin":
+            _cocoa_set_level(self.glfw.get_cocoa_window(self.win), 3)    # NSFloatingWindowLevel
+        else:
+            self.glfw.set_window_attrib(self.win, self.glfw.FLOATING, True)
+
     def _cover(self, mon):
         """Fullscreen as a borderless window covering the monitor, kept on top,
         rather than GLFW's monitor fullscreen:
@@ -789,10 +799,7 @@ class OutputView:
             glfw.set_input_mode(self.win, glfw.CURSOR, glfw.CURSOR_HIDDEN)
         else:
             x, y, w, h = self._saved
-            if sys.platform == "darwin":
-                _cocoa_set_level(glfw.get_cocoa_window(self.win), 0)   # NSNormalWindowLevel
-            else:
-                glfw.set_window_attrib(self.win, glfw.FLOATING, False)
+            self._float()                         # back to a window, still on top
             glfw.set_window_attrib(self.win, glfw.DECORATED, True)
             glfw.set_window_size(self.win, w, h)
             glfw.set_window_pos(self.win, x, y)

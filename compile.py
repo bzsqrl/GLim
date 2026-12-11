@@ -5,12 +5,18 @@ import sys
 import os
 
 def seal_mac_app(app):
-    """Re-sign GLim.app ad hoc so `codesign --verify --deep --strict` passes.
+    """Re-sign GLim.app so `codesign --verify --deep --strict` passes: with the
+    Developer ID in GLIM_SIGN_IDENTITY (mac_release.sh sets it), hardened runtime
+    and a timestamp, as notarization needs, or else ad hoc.
     PyInstaller signs the binaries but leaves the app without a resource seal,
     and Syphon.framework (from syphon-python's wheel, which can't hold symlinks)
     has real folders at its top level where a framework has symlinks into
     Versions/Current, which codesign rejects. Relink those, sign each framework,
     then the app."""
+    identity = os.environ.get("GLIM_SIGN_IDENTITY")
+    sign = ["codesign", "--force", "--sign", identity or "-"]
+    if identity:
+        sign += ["--options", "runtime", "--timestamp"]
     frameworks = sorted(glob.glob(os.path.join(app, "Contents", "Frameworks", "**", "*.framework"),
                                   recursive=True), key=len, reverse=True)     # nested ones first
     for fw in frameworks:
@@ -21,8 +27,8 @@ def seal_mac_app(app):
             if os.path.exists(os.path.join(fw, "Versions", "Current", name)):
                 shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
                 os.symlink(os.path.join("Versions", "Current", name), path)
-        subprocess.check_call(["codesign", "--force", "--sign", "-", fw])
-    subprocess.check_call(["codesign", "--force", "--sign", "-", app])
+        subprocess.check_call(sign + [fw])
+    subprocess.check_call(sign + [app])
     subprocess.check_call(["codesign", "--verify", "--deep", "--strict", app])
 
 def package_files(root):

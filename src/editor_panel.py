@@ -15,6 +15,7 @@ from PIL import Image, ImageTk
 from glim import settings as S
 
 import fast_widgets as W
+import swipe
 import theme as T
 
 PREVIEW_W, PREVIEW_H = 384, 216
@@ -1371,6 +1372,7 @@ class EditorPanel(ctk.CTkFrame):
                 sl = W.scale(line, mn[axis], mx[axis], command=move)
                 sl.set(vals[axis])
                 sl.pack(side="left", fill="x", expand=True, padx=4)
+                swipe.attach(lbl, "vertical", sl.swipe_step)       # swipe up or down on the number
 
                 def set_axis(v, a=axis, s=sl, m=move):
                     s.set(v)
@@ -1412,6 +1414,14 @@ class EditorPanel(ctk.CTkFrame):
         sl = W.scale(line, p.min, p.max, command=move)
         sl.set(p.default)
         sl.pack(side="left", fill="x", expand=True, padx=6)
+        swipe.attach(val_lbl, "vertical", sl.swipe_step)            # swipe up or down on the number
+
+        def swipe_editing(n, factor):
+            """A swipe while the value is being typed: step it, and show it there."""
+            sl.swipe_step(n, factor)
+            val_entry.delete(0, "end")
+            val_entry.insert(0, fmt(sl.get()))
+        swipe.attach(val_entry, "vertical", swipe_editing)
 
         def set_range(lo, hi):
             p.min, p.max = lo, hi
@@ -1445,6 +1455,30 @@ class EditorPanel(ctk.CTkFrame):
         for e in (e_min, e_max):
             e.bind("<Return>", commit_range)
             e.bind("<FocusOut>", commit_range)
+
+        def swipe_limit(entry, is_min):
+            """Swipe up or down on the min or max box: move that limit by 1% of
+            the range per step; the value stays inside, and the limits can't cross."""
+            exact = [None]          # whole-number parameters: the limit before rounding
+
+            def step(n, factor):
+                try:
+                    lo, hi = float(e_min.get()), float(e_max.get())
+                except ValueError:
+                    return
+                span = abs(hi - lo) or 1.0
+                shown = lo if is_min else hi
+                start = exact[0] if is_int and exact[0] is not None and round(exact[0]) == shown else shown
+                limit = start + n * factor * span / 100.0
+                gap = 1.0 if is_int else span / 100.0
+                limit = min(limit, hi - gap) if is_min else max(limit, lo + gap)
+                exact[0] = limit
+                entry.delete(0, "end")
+                entry.insert(0, str(int(round(limit))) if is_int else f"{round(limit, 3):g}")
+                commit_range()
+            swipe.attach(entry, "vertical", step)
+        swipe_limit(e_min, True)
+        swipe_limit(e_max, False)
 
         self._add_remote(enabled, p, "int" if is_int else "range", lambda: self._live_value(i, p),
                          lambda v: set_value(min(max(v, p.min), p.max)), bounds=lambda: (p.min, p.max))

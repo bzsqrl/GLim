@@ -84,7 +84,9 @@ if MAC:
         disable_windowed_traceback=False,
         argv_emulation=False,
         target_arch=None,
-        codesign_identity=None,
+        # mac_release.sh sets this to the keychain's Developer ID; unset, the
+        # binaries are signed ad hoc as before (compile.py seals the app).
+        codesign_identity=os.environ.get('GLIM_SIGN_IDENTITY') or None,
         entitlements_file=None,
     )
     coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name='GLim')
@@ -92,7 +94,7 @@ if MAC:
         coll,
         name='GLim.app',
         icon='assets/icon/GLim.icns',
-        bundle_identifier='com.busysquirrel.glim',
+        bundle_identifier='biz.sqrl.glim',      # macOS ties permissions to it
         info_plist={
             'CFBundleShortVersionString': '.'.join(map(str, NUMBERS)),
             'CFBundleVersion': VERSION,
