@@ -1,6 +1,7 @@
 """Run every shader in tests/corpus/ through the pipeline (--dir for another folder).
 
     python tests/run_corpus.py [--filter substr] [--no-render] [--isf]
+                               [--expect OK=38,STATIC=2 [--expect-isf OK=27,n/a=13]]
 
 For each file: convert -> GPU compile -> render two frames. Writes thumbnails
 and a JSON report to tests/out/. Status codes:
@@ -13,6 +14,8 @@ and a JSON report to tests/out/. Status codes:
 With --isf, each export is also checked: COMPILE, FLIP (renders differently
 when gl_FragCoord runs top-down, as in MadMapper on macOS), REIMPORT, DIFFn
 (round-trip render differs by n), else OK.
+With --expect (and --expect-isf), it exits 1 unless the summary's counts are
+exactly those: CI runs it that way (.github/workflows/ci.yml).
 """
 import argparse
 import glob
@@ -35,6 +38,8 @@ def main():
     ap.add_argument("--no-render", action="store_true")
     ap.add_argument("--isf", action="store_true", help="also test ISF export")
     ap.add_argument("--dir", default=os.path.join(ROOT, "tests", "corpus"))
+    ap.add_argument("--expect", help="exit 1 unless the counts are these, e.g. OK=38,STATIC=2")
+    ap.add_argument("--expect-isf", help="the same for the ISF export counts (with --isf)")
     args = ap.parse_args()
 
     out_dir = os.path.join(ROOT, "tests", "out")
@@ -43,6 +48,10 @@ def main():
                    if os.path.isfile(f) and args.filter in os.path.basename(f)
                    and not f.endswith((".vs", ".md")))
     print("GPU:", V.context().renderer)
+    # Static means the same picture at both times: exactly, except on Apple's
+    # software renderer (CI on macOS), whose results vary by about 0.002 (of 255)
+    # from run to run; real changes there are far larger (cc0_alienSkin: 0.17).
+    still = 0.01 if V.context().cgl else 0.0
     rows = []
     t0 = time.time()
     for path in files:
@@ -68,7 +77,7 @@ def main():
                 a, b = r["frames"][0], r["frames"][-1]
                 if b["max"] < 3 and a["max"] < 3:
                     row["status"] = "BLACK"
-                elif a["mean"] == b["mean"]:
+                elif max(abs(x - y) for x, y in zip(a["mean"], b["mean"])) <= still:
                     row["status"] = "STATIC"
                 else:
                     row["status"] = "OK"
@@ -100,6 +109,26 @@ def main():
         print("ISF export:", ", ".join(f"{k}={v}" for k, v in sorted(ic.items())))
     with open(os.path.join(out_dir, "report.json"), "w") as f:
         json.dump(rows, f, indent=1)
+    failed = False
+    if args.expect is not None:
+        failed |= not _matches("Summary", counts, args.expect)
+    if args.expect_isf is not None:
+        failed |= not _matches("ISF export", ic if args.isf else {}, args.expect_isf)
+    if failed:
+        sys.exit(1)
+
+
+def _matches(what, counts, expected):
+    """Whether counts are exactly expected ("OK=38,STATIC=2"); says so if not."""
+    want = {}
+    for item in filter(None, expected.replace(" ", ",").split(",")):
+        k, _, v = item.partition("=")
+        want[k] = int(v)
+    if counts == want:
+        return True
+    print(f"FAILED: {what} is", ", ".join(f"{k}={v}" for k, v in sorted(counts.items())) or "empty",
+          "but should be", ", ".join(f"{k}={v}" for k, v in sorted(want.items())))
+    return False
 
 
 def _check_isf(code, stem, path, out_dir):

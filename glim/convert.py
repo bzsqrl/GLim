@@ -1074,6 +1074,39 @@ def _zero_init(toks):
             for local in _all_local_decls(toks, it.body[0] + 1, it.body[1]):
                 if not set(local.qualifiers) & {"const"}:
                     _zero_declarators(toks, local)
+            _zero_out_params(toks, it)
+
+
+def _zero_out_params(toks, func):
+    """`out` parameters start undefined in GLSL (nothing is copied in), and
+    browsers zero them too: Shadertoy code golf starts with `o -= o;`, which on a
+    native driver gives NaN whenever the garbage is infinite or NaN (pixels that
+    flicker from run to run). Zero each plain `out` scalar/vector/matrix first."""
+    if not func.body or not func.params:
+        return
+    sig = [k for k in range(func.params[0] + 1, func.params[1]) if toks[k].kind not in G.TRIVIA]
+    params, cur, depth = [], [], 0
+    for k in sig:
+        t = toks[k].text
+        if t in ("(", "["):
+            depth += 1
+        elif t in (")", "]"):
+            depth -= 1
+        if t == "," and depth == 0:
+            params.append(cur)
+            cur = []
+        else:
+            cur.append(toks[k].text)
+    params.append(cur)
+    inits = []
+    for words in params:
+        if "out" not in words or "[" in words or len(words) < 3:
+            continue
+        name, typ = words[-1], words[-2]
+        if typ in _ZERO_TYPES and name.isidentifier():
+            inits.append(f" {name} = {typ}(0);")
+    if inits:
+        toks[func.body[0]].text += "".join(inits)
 
 
 def _zero_declarators(toks, item):
