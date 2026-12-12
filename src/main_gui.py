@@ -165,7 +165,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         self._gpu_cache = {}                      # GPU measurements, shared with the editor
         self._measuring = None                    # threading.Event to stop Analyze, while running
         self._sort = (None, False)                # queue sorted by (column, descending)
-        self._playlist_only = None                # Studio's ← / →: None = the whole queue, else these paths
+        self._playlist_only = None                # Studio's playlist keys: None = the whole queue, else these paths
         self._studio_entry = None                 # (queue, selection) when the Studio tab was last entered
         self._source_stem = "GLimPlugin"   # for single-file tab
         self._source_path = None
@@ -355,7 +355,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         self.tree = ttk.Treeview(box, style="Queue.Treeview", show="headings",
                                  columns=("num", "file", "type", "size", "gpu", "status"))
         for col, text, width, anchor, stretch in (
-                ("num", "#", 50, "e", False), ("file", "Filename", 360, "w", True),
+                ("num", "#", 64, "e", False), ("file", "Filename", 360, "w", True),
                 ("type", "Type", 110, "center", False), ("size", "Size", 90, "e", False),
                 ("gpu", "GPU @1080p", 150, "center", False),
                 ("status", "Status", 260, "w", True)):
@@ -472,11 +472,12 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         self.editor = EditorPanel(self.panes, on_recompile=lambda: self.analyze_code(keep_time=True),
                                   log=self.log)
         self.panes.add(self.editor, stretch="always", minsize=760)
-        # ← / → (buttons, or keys in the output window) step through the queue,
+        # The playlist keys and ↑ / ↓ buttons step through the queue,
         # loading each shader here; the output follows.
         self.editor.get_playlist = self._playlist
         self.editor.convert_path = self._convert_for_preview
         self.editor.on_select = lambda path, res: self._load_file_path(path, res=res)
+        self.editor.on_marks = lambda playing, cued: self._number_queue_rows()
         self.editor.gpu_cache = self._gpu_cache
         self.textbox_code.bind("<Control-Return>", lambda e: (self._analyze_single(), "break")[1])
         if sys.platform == "darwin":
@@ -825,8 +826,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         for i in items:
             self._items_by_iid.pop(i.iid, None)
         self._queue = [i for i in self._queue if id(i) not in gone]
-        for n, item in enumerate(self._queue, 1):
-            self.tree.set(item.iid, "num", n)
+        self._number_queue_rows()
         if not self._queue:
             self._show_drop_hint(True)
         return len(items)
@@ -892,7 +892,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
             button.configure(text_color=T.FG if name == current else T.DIM)
 
     def _playlist(self) -> list[str]:
-        """What Studio's ← / → and the slideshow step through, in queue order."""
+        """What Studio's playlist keys and the slideshow step through, in queue order."""
         return [i.path for i in self._queue
                 if self._playlist_only is None or i.path in self._playlist_only]
 
@@ -906,7 +906,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         entered, it keeps the shader it's on (so Shift+Tab can peek at the queue
         mid-playlist); force (double-click) always loads."""
         # The queue list, now hidden, kept the keyboard focus: give it to the
-        # window, so ← / → step through the queue (EditorPanel._arrow_key).
+        # window, so the playlist keys work (EditorPanel.key).
         self.focus_set()
         selected = self._selected_items()
         entry = (tuple(i.path for i in self._queue), tuple(i.path for i in selected))
@@ -969,6 +969,16 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         self.tree.insert("", "end", iid=item.iid, tags=("pending",),
                          values=(len(self._queue), item.fname, item.fmt, _size_text(item.size), "",
                                  f"{STATUS_PENDING[0]}  Pending"))
+
+    def _number_queue_rows(self):
+        """The # column: each row's place, with ▶ on the shader playing in the
+        Studio tab and ▷ on the cued one (as Whorld's playlist marks them)."""
+        playing, cued = self.editor._marks or (None, None)
+        for n, item in enumerate(self._queue, 1):
+            mark = "▶ " if item.path == playing else "▷ " if item.path == cued else ""
+            text = f"{mark}{n}"
+            if self.tree.set(item.iid, "num") != text:
+                self.tree.set(item.iid, "num", text)
 
     def _set_item_status(self, item: QueueItem, status: str, text: str = ""):
         icon_char = {"building": STATUS_BUILDING, "done": STATUS_DONE,
@@ -1069,7 +1079,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
     def _sort_queue(self, col, keep=False):
         """Sort the queue by a column (Filename, Type, Size, GPU); again reverses.
         Unmeasured shaders sort last by GPU. The new order is the queue's order
-        (builds, ← / →)."""
+        (builds, the playlist keys)."""
         last, desc = self._sort
         if not keep:
             desc = (not desc) if last == col else (col in ("size", "gpu"))   # largest / heaviest first
@@ -1085,7 +1095,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
             self._queue.sort(key=key, reverse=desc)
         for n, item in enumerate(self._queue, 1):
             self.tree.move(item.iid, "", n - 1)
-            self.tree.set(item.iid, "num", n)
+        self._number_queue_rows()
         arrow = " ▼" if desc else " ▲"
         for c, text in (("file", "Filename"), ("type", "Type"), ("size", "Size"), ("gpu", "GPU @1080p")):
             self.tree.heading(c, text=text + (arrow if c == col else ""))
@@ -1346,7 +1356,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
             self.settings.pop("plugin_name", None)
 
     def _convert_for_preview(self, path):
-        """Convert a queue file (with its saved settings) for ← / → in Studio."""
+        """Convert a queue file (with its saved settings) for the playlist keys in Studio."""
         code = open(path, encoding="utf-8", errors="replace").read()
         name = ffsettings.load(path).get("plugin_name") or Path(path).stem
         return pipeline.convert_ffgl(code, name=name, path=path,

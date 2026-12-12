@@ -16,6 +16,8 @@ button sends when released):
 
   /play  /auto  /output  /fullscreen  /spout  /ndi  /ndi/720p   switches
   /restart  /prev  /next  /auto/seconds/up  /auto/seconds/down   buttons
+  /go  /cue/next  /cue/prev   buttons: Go plays the cued shader (as Return);
+                           the cue moves (as → / ←); like Whorld's /w/cue/...
   /auto/seconds <s>        the slideshow time, in seconds
   /param/<n> <0..1>        parameter slot n (1..SLOTS), as a fader's 0..1
   /ping                    answered with /pong <text>
@@ -23,7 +25,7 @@ button sends when released):
 
 Feedback: the switches' states (1 / 0) and /param/<n> (0..1) on the same
 addresses, and text for labels: /shader, /queue, /time, /auto/label,
-/spout/name (Spout or Syphon), /params, /param/<n>/name and /param/<n>/value
+/spout/name (Spout or Syphon), /cue ("7 · name", or ""), /params, /param/<n>/name and /param/<n>/value
 (both "" for an unused slot).
 
 Parameter slots follow the loaded shader's parameter list (as in the Studio
@@ -251,10 +253,11 @@ class OscRemote:
              "/spout": lambda on: ed.set_sending("spout", on),
              "/ndi": lambda on: ed.set_sending("ndi", on),
              "/ndi/720p": lambda on: ed.set_ndi_size("720p" if on else "1080p")}[tail](on)
-        elif tail in ("/restart", "/prev", "/next"):
+        elif tail in ("/restart", "/prev", "/next", "/go", "/cue/next", "/cue/prev"):
             if pressed:
                 {"/restart": ed.restart, "/prev": lambda: ed.step_queue(-1),
-                 "/next": lambda: ed.step_queue(1)}[tail]()
+                 "/next": lambda: ed.step_queue(1), "/go": ed.go,
+                 "/cue/next": lambda: ed.cue_step(1), "/cue/prev": lambda: ed.cue_step(-1)}[tail]()
         elif tail == "/auto/seconds" and value is not None:
             ed.set_auto_seconds(value)
         elif tail in ("/auto/seconds/up", "/auto/seconds/down"):
@@ -290,6 +293,7 @@ class OscRemote:
         out.update({
             PREFIX + "/shader": s["shader"] or "no shader loaded",
             PREFIX + "/queue": s["queue"],
+            PREFIX + "/cue": s["cue"],
             PREFIX + "/time": f"{s['time']:.1f} s",
             PREFIX + "/auto/label": f"{s['auto_seconds']:g} s",
             PREFIX + "/spout/name": s["sender"],

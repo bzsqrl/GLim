@@ -3,6 +3,7 @@ the parameter editor. Edits are written into a settings dict (the shader's
 .glim.json); changes that alter the GLSL ask the app to recompile."""
 import math
 import os
+import random
 import sys
 import threading
 import time
@@ -52,7 +53,7 @@ TOGGLE_GUARD_S = 0.3            # a toggle button ignores a second click this so
 def toggle_command(command):
     """For on/off buttons: ignore a second click within TOGGLE_GUARD_S, so a quick
     double click (or a bounce) doesn't switch something on and straight off again.
-    (← / → and other one-shot buttons count every click.)"""
+    (↑ / ↓ and other one-shot buttons count every click.)"""
     last = [0.0]
 
     def run():
@@ -108,6 +109,12 @@ class EditorPanel(ctk.CTkFrame):
         self.get_playlist = lambda: []
         self.convert_path = None
         self.on_select = None
+        # The cue: the queue shader Go (Return) plays next, as Whorld's (None: the
+        # one after the shader playing). on_marks(playing, cued) lets the Queue tab
+        # mark both rows; called when either changes.
+        self.cue_path = None
+        self.on_marks = None
+        self._marks = None
         self._queue_label_tick = 0
         self._small_visible = False         # main thread → output thread: draw the small preview
         self.gpu_cache = {}                 # gpu_cache_key → benchmark result (shared with the queue)
@@ -154,11 +161,13 @@ class EditorPanel(ctk.CTkFrame):
         mod = "Command" if sys.platform == "darwin" else "Control"
         for key in ("f", "F"):
             top.bind(f"<{mod}-{key}>", self._toggle_fullscreen, add="+")
-        # ← / → step through the queue anywhere in the Studio tab (see _arrow_key),
-        # and a click outside the focused slider, code box or text field takes the
-        # focus off it (see _release_focus).
-        top.bind("<Left>", lambda e: self._arrow_key(-1), add="+")
-        top.bind("<Right>", lambda e: self._arrow_key(1), add="+")
+        # The playlist keys, as Whorld's (see "Playlist keys" below), and a click
+        # outside the focused slider, code box or text field takes the focus off it
+        # (see _release_focus).
+        self._held_keys = set()
+        top.bind("<KeyPress>", self.key, add="+")
+        top.bind("<KeyRelease>", lambda e: self._held_keys.discard(e.keysym), add="+")
+        top.bind("<FocusOut>", lambda e: self._held_keys.clear(), add="+")
         top.bind_all("<Button-1>", self._release_focus, add="+")
         self.lbl_time = ctk.CTkLabel(transport, text="", width=70, anchor="w", font=T.mono(12),
                                      text_color=T.DIM)
@@ -190,11 +199,11 @@ class EditorPanel(ctk.CTkFrame):
         self.input_menu = ctk.CTkOptionMenu(transport, values=["Test pattern", "Load image…"],
                                             width=130, command=self._input_choice)
         self.input_menu.pack(side="right")
-        # Previous / next shader in the queue (also ← / → in the output window).
+        # Previous / next shader in the queue: ↑ / ↓, as their keys (see "Playlist keys").
         queue_nav = ctk.CTkFrame(left, fg_color="transparent")
         queue_nav.pack(fill="x", padx=8, pady=(6, 0))
-        ctk.CTkButton(queue_nav, text="←", width=36, command=lambda: self.step_queue(-1)).pack(side="left")
-        ctk.CTkButton(queue_nav, text="→", width=36, command=lambda: self.step_queue(1)).pack(side="left", padx=4)
+        ctk.CTkButton(queue_nav, text="↑", width=36, command=lambda: self.step_queue(-1)).pack(side="left")
+        ctk.CTkButton(queue_nav, text="↓", width=36, command=lambda: self.step_queue(1)).pack(side="left", padx=4)
         # Slideshow: Auto steps to the next shader every N seconds, looping the queue.
         self.btn_auto = ctk.CTkButton(queue_nav, text="Auto", width=50, command=toggle_command(self._toggle_auto))
         self.btn_auto.pack(side="left")
@@ -255,6 +264,8 @@ class EditorPanel(ctk.CTkFrame):
         self.res = res
         self.settings = settings
         self.shader_path = shader_path
+        if shader_path and shader_path == self.cue_path:
+            self.cue_path = self._playlist_neighbour(shader_path, 1)   # played: the cue moves on
         self.lbl_name.configure(text=os.path.splitext(os.path.basename(shader_path))[0]
                                 if shader_path else "")
         self._close_previewer()
@@ -356,7 +367,7 @@ class EditorPanel(ctk.CTkFrame):
     # self._fs = {"view", "pv", "res", "path", "senders"} while fullscreen or the
     # output window is open, or Spout / Syphon / NDI is sending (then "view" may be
     # a windowless validate.HeadlessView). It always shows the shader loaded in this
-    # tab (see _sync_output); Left/Right in it step through the queue (step_queue).
+    # tab (see _sync_output); the playlist keys work in it as over the preview (key_action).
 
     def _fs_previewer(self, view, res):
         from glim import validate as V
@@ -539,8 +550,33 @@ class EditorPanel(ctk.CTkFrame):
             self._open_sender("ndi")
 
     # ── Queue playlist ───────────────────────────────────────────────────────
-    # Widgets that use ← / → themselves: text fields, the code box, sliders, lists.
-    _ARROW_KEY_WIDGETS = (tk.Text, tk.Entry, tk.Spinbox, tk.Listbox, ttk.Entry, ttk.Scale, ttk.Treeview)
+    # The shaders ← / → used to step through, now Whorld's playlist keys (the
+    # user's suite: the same keys in both apps). Over the preview, in the output
+    # window or fullscreen ("over the picture"), once a press:
+    #   ↓ / ↑      play the next / previous shader
+    #   → / ←      move the cue to the next / previous one (⇧: ten)
+    #   Return     Go: play the cued shader (none cued: the next); the cue moves on
+    #   Tab        play a random shader
+    # Anywhere in the window (⌘ is Ctrl on Windows, ⌥ Alt), but not while typing in
+    # a text box or with a list focused:
+    #   ⌘↓ / ⌘↑    play the next / previous      ⌥↓ / ⌥↑   cue the next / previous (⇧: ten)
+    #   ⇧⌥⌘↓ / ↑   cue the last / first          Return    Go
+    #   ⌘/         play a random shader          ⌥/        cue a random shader
+    # A focused slider keeps ← / → for its value, except over the picture.
+
+    # Widgets that type, or use the arrow keys themselves (lists): no playlist keys.
+    _TYPING_WIDGETS = (tk.Text, tk.Entry, tk.Spinbox, ttk.Entry)
+    _LIST_WIDGETS = (tk.Listbox, ttk.Treeview)
+    _KEY_NAMES = {"Down": "down", "Up": "up", "Right": "right", "Left": "left", "Return": "return",
+                  "KP_Enter": "return", "Tab": "tab",
+                  # / : Tk 9 on macOS names it "/" (and "÷" with Option), elsewhere "slash"
+                  "slash": "slash", "/": "slash", "division": "slash", "÷": "slash"}
+    if sys.platform == "darwin":
+        _CMD, _OPT = 0x8, 0x10                  # Tk's Command (Mod1) and Option (Mod2)
+    elif sys.platform == "win32":
+        _CMD, _OPT = 0x4, 0x20000               # Control, Alt
+    else:
+        _CMD, _OPT = 0x4, 0x8                   # Control, Mod1 (Alt)
 
     def _focus(self):
         try:
@@ -548,17 +584,79 @@ class EditorPanel(ctk.CTkFrame):
         except KeyError:            # Tk: the focus is in a popup menu
             return None
 
-    def _arrow_key(self, direction):
-        """← / → in GLim: the previous / next queue shader, while the Studio tab
-        is showing, unless the focus is on a widget that uses the arrows itself (a
-        focused slider steps its value instead; its own binding stops this one).
-        A hidden widget with the focus (the queue list, after a tab switch) doesn't count."""
+    def _over_picture(self):
+        """The pointer is over the preview (the Studio tab showing)."""
+        try:
+            w = self.winfo_containing(*self.winfo_pointerxy())
+        except (tk.TclError, KeyError):
+            return False
+        return w is self.preview and self.preview.winfo_viewable()
+
+    @staticmethod
+    def key_action(name, shift=False, cmd=False, opt=False, over=False):
+        """What a playlist key does: ("play", ±1), ("cue", ±1 / ±10), ("cue_end", ±1),
+        ("go",), ("random",), ("cue_random",), or None. name: down, up, right, left,
+        return, tab or slash; over: over the picture (plain keys work only there)."""
+        d = {"down": 1, "up": -1, "right": 1, "left": -1}.get(name, 0)
+        if name in ("down", "up"):
+            if cmd and opt:
+                return ("cue_end", d) if shift else None
+            if opt:
+                return ("cue", d * (10 if shift else 1))
+            if cmd or (over and not shift):
+                return ("play", d)
+        elif name in ("right", "left"):
+            if over and not (cmd or opt):
+                return ("cue", d * (10 if shift else 1))
+        elif name == "return":
+            if not (cmd or opt or shift):
+                return ("go",)
+        elif name == "tab":
+            if over and not (cmd or opt or shift):
+                return ("random",)
+        elif name == "slash":
+            if cmd and not opt:
+                return ("random",)
+            if opt and not cmd:
+                return ("cue_random",)
+        return None
+
+    def key(self, e):
+        """A key pressed in GLim's window (or a focused slider): a playlist key acts
+        once a press, and goes no further ("break")."""
+        name = self._KEY_NAMES.get(e.keysym)
+        if name is None:
+            return None
         focus = self._focus()
-        if not self.winfo_viewable() or (isinstance(focus, self._ARROW_KEY_WIDGETS)
-                                         and focus.winfo_viewable()):
-            return
-        self.step_queue(direction)
+        if (isinstance(focus, self._TYPING_WIDGETS + self._LIST_WIDGETS)
+                and focus.winfo_viewable()):
+            return None
+        action = self.key_action(name, bool(e.state & 0x1), bool(e.state & self._CMD),
+                                 bool(e.state & self._OPT), self._over_picture())
+        if action is None:
+            return None
+        if e.keysym in self._held_keys:     # held down: no repeats
+            return "break"
+        self._held_keys.add(e.keysym)
+        self.do_action(action)
         return "break"
+
+    def do_action(self, action):
+        kind, arg = action[0], (action[1] if len(action) > 1 else 0)
+        if kind == "play":
+            self.step_queue(arg)
+        elif kind == "cue":
+            self.cue_step(arg)
+        elif kind == "cue_end":
+            paths = self.get_playlist()
+            if paths:
+                self.set_cue(paths[-1] if arg > 0 else paths[0])
+        elif kind == "go":
+            self.go()
+        elif kind == "random":
+            self.play_random()
+        elif kind == "cue_random":
+            self.cue_random()
 
     # Widgets a click elsewhere takes the focus from: sliders, the code box, the
     # log and text fields (whose edits commit as they lose it).
@@ -566,7 +664,7 @@ class EditorPanel(ctk.CTkFrame):
 
     def _release_focus(self, e):
         """A click outside the focused slider, code box or text field gives the
-        focus back to the window, so ← / → step the queue again (and a slider's
+        focus back to the window, so the playlist keys work again (and a slider's
         handle is no longer amber). A click on the frame or scrollbars of the
         code box / a CustomTkinter field counts as inside it."""
         focus = self._focus()
@@ -580,10 +678,27 @@ class EditorPanel(ctk.CTkFrame):
             w = w.master
         self.winfo_toplevel().focus_set()
 
+    def _play_path(self, path, paths):
+        """Load one queue shader into this tab, if it compiles (the output follows).
+        False (logged) if it doesn't."""
+        name = os.path.basename(path)
+        try:
+            res = self.convert_path(path)
+        except Exception as e:
+            self.log(f"Queue: skipped {name} ({e})")
+            return False
+        if not (res.ok and res.validated):
+            self.log(f"Queue: skipped {name} (doesn't compile)")
+            return False
+        self.log(f"▶ {name} ({paths.index(path) + 1}/{len(paths)})")
+        self.on_select(path, res)       # loads it here, from the start; the output follows
+        return True
+
     def step_queue(self, direction):
         """Load the previous / next shader in the queue that compiles into this tab
         (the output follows). Wraps around; starts at either end if the current
-        shader isn't in the queue. The ← / → buttons and keys (in GLim and the output)."""
+        shader isn't in the queue. ↓ / ↑ (over the picture), ⌘↓ / ⌘↑, the ↑ / ↓
+        buttons, the slideshow and OSC."""
         paths = self.get_playlist()
         self._update_queue_label()
         if not paths:
@@ -593,36 +708,98 @@ class EditorPanel(ctk.CTkFrame):
         i = paths.index(cur) if cur in paths else (-1 if direction > 0 else len(paths))
         for _ in range(len(paths)):
             i = (i + direction) % len(paths)
-            path = paths[i]
-            if path == cur:
+            if paths[i] == cur:
                 break                       # went all the way round
-            name = os.path.basename(path)
-            try:
-                res = self.convert_path(path)
-            except Exception as e:
-                self.log(f"Queue: skipped {name} ({e})")
-                continue
-            if not (res.ok and res.validated):
-                self.log(f"Queue: skipped {name} (doesn't compile)")
-                continue
-            self.log(f"▶ {name} ({i + 1}/{len(paths)})")
-            self.on_select(path, res)       # loads it here, from the start; the output follows
-            return
+            if self._play_path(paths[i], paths):
+                return
         self.log("No other shader in the queue compiles.")
+
+    def play_random(self):
+        """A random queue shader that compiles, never the one playing (⌘/, Tab)."""
+        paths = self.get_playlist()
+        others = [p for p in paths if p != self.shader_path]
+        if not others:
+            self.log("The queue has no other shader to play." if paths else
+                     "The queue is empty: add shaders on the Queue tab to step through them.")
+            return
+        random.shuffle(others)
+        for p in others:
+            if self._play_path(p, paths):
+                return
+        self.log("No other shader in the queue compiles.")
+
+    # ── The cue ──
+    def _playlist_neighbour(self, path, step):
+        """The queue shader `step` after `path` (wrapping), or None."""
+        paths = self.get_playlist()
+        if path not in paths:
+            return None
+        return paths[(paths.index(path) + step) % len(paths)]
+
+    def _cue_index(self, paths):
+        return paths.index(self.cue_path) if self.cue_path in paths else -1
+
+    def set_cue(self, path):
+        self.cue_path = path
+        self._update_queue_label()
+
+    def cue_step(self, step):
+        """Move the cue (none: from the shader playing) by `step`: single steps wrap
+        round the ends, tens stop at them (as Whorld's cueStep)."""
+        paths = self.get_playlist()
+        n = len(paths)
+        if not n:
+            return
+        cur = self.shader_path
+        i = self._cue_index(paths)
+        if i < 0:
+            i = paths.index(cur) if cur in paths else (-1 if step > 0 else n)
+        i = (i + step) % n if abs(step) == 1 else min(max(i + step, 0), n - 1)
+        self.set_cue(paths[i])
+
+    def cue_random(self):
+        """Cue a random queue shader, never the one playing or the one cued (⌥/)."""
+        others = [p for p in self.get_playlist() if p not in (self.shader_path, self.cue_path)]
+        if others:
+            self.set_cue(random.choice(others))
+
+    def go(self):
+        """Go (Return): play the cued shader, or with none cued the one after the
+        shader playing. Once it plays, the cue moves on to the one after it (load)."""
+        paths = self.get_playlist()
+        if not paths:
+            self.log("The queue is empty: add shaders on the Queue tab to step through them.")
+            return
+        if self._cue_index(paths) < 0:
+            cur = self.shader_path
+            self.cue_path = paths[(paths.index(cur) + 1) % len(paths)] if cur in paths else paths[0]
+        if not self._play_path(self.cue_path, paths):
+            self._update_queue_label()      # it stays cued: move the cue, or fix the shader
 
     def _update_queue_label(self):
         paths = self.get_playlist()
+        if self.cue_path is not None and self.cue_path not in paths:
+            self.cue_path = None            # removed from the queue (or the playlist changed)
+        cur = self.shader_path if self.shader_path in paths else None
+        cued = self.cue_path if self.cue_path != cur else None
         if not paths:
             text = "queue empty"
-        elif self.shader_path in paths:
-            text = f"{paths.index(self.shader_path) + 1} / {len(paths)}"
+        elif cur:
+            text = f"{paths.index(cur) + 1} / {len(paths)}"
         else:
             text = f"not in queue ({len(paths)})"
+        if cued:
+            name = os.path.splitext(os.path.basename(cued))[0]
+            text += f" · cued {paths.index(cued) + 1} · {name if len(name) <= 24 else name[:23] + '…'}"
         if self.auto and paths:
             left = max(0, math.ceil(self.auto_seconds - self._auto_elapsed))
             text += f" · next in {left}s" if self.playing else " · paused"
         if text != self.lbl_queue.cget("text"):
             self.lbl_queue.configure(text=text)
+        if (cur, cued) != self._marks:
+            self._marks = (cur, cued)
+            if self.on_marks:
+                self.on_marks(cur, cued)
 
     # ── Remote control ───────────────────────────────────────────────────────
     # What osc_remote.py reads and sets: the controls under the preview, as on /
@@ -643,7 +820,14 @@ class EditorPanel(ctk.CTkFrame):
                 "output": self._output_btn_open, "fullscreen": self._fullscreen_btn_on,
                 "spout": self.send_on["spout"], "ndi": self.send_on["ndi"], "ndi_size": self.ndi_size,
                 "sender": V.SENDER_KIND or "", "shader": shader,
-                "queue": self.lbl_queue.cget("text"), "time": self.sim_time}
+                "queue": self.lbl_queue.cget("text"), "time": self.sim_time, "cue": self._cue_text()}
+
+    def _cue_text(self):
+        """The cue for OSC: "7 · lavaOrbs", or "" with none (or the shader playing cued)."""
+        paths = self.get_playlist()
+        if self.cue_path not in paths or self.cue_path == self.shader_path:
+            return ""
+        return f"{paths.index(self.cue_path) + 1} · {os.path.splitext(os.path.basename(self.cue_path))[0]}"
 
     def set_playing(self, on):
         if bool(on) != self.playing:
@@ -695,7 +879,7 @@ class EditorPanel(ctk.CTkFrame):
     # ── Slideshow ────────────────────────────────────────────────────────────
     # Auto: every auto_seconds of playing time, step to the next shader in the
     # queue (step_queue wraps from the last back to the first). Pausing the
-    # preview holds the countdown; a manual ← / → restarts it.
+    # preview holds the countdown; playing a shader by hand restarts it.
 
     def _toggle_auto(self):
         self._apply_auto_seconds()
@@ -892,7 +1076,7 @@ class EditorPanel(ctk.CTkFrame):
 
     def _tick_output(self):
         """Main thread, while the output is open: its window events (GLFW requires
-        the main thread for them), Left/Right, and the time readout. The small
+        the main thread for them), the playlist keys, and the time readout. The small
         preview pauses meanwhile."""
         from glim import validate as V
         fs = self._fs
@@ -919,9 +1103,11 @@ class EditorPanel(ctk.CTkFrame):
             self.exit_fullscreen()
             return
         view = fs["view"]
-        if view.nav:
-            direction, view.nav = view.nav, 0
-            self.step_queue(direction)
+        keys, view.keys = view.keys, []      # playlist keys pressed in the output window
+        for name, shift, cmd, opt in keys:
+            action = self.key_action(name, shift, cmd, opt, over=True)
+            if action:
+                self.do_action(action)
         self.lbl_time.configure(text=f"{self.sim_time:6.1f}s")
         now = time.perf_counter()
         until = self._fs.get("sample_until", 0.0) if self._fs else 0.0
@@ -1578,11 +1764,19 @@ class EditorPanel(ctk.CTkFrame):
         step it by 1/100 of its range (1 for integers), within min/max."""
         sl.bind("<Button-1>", lambda e: sl.focus_set(), add=True)
 
-        def step(direction):
+        def step(e, direction):
+            if self.key(e) == "break":      # a playlist key: over the picture, or with ⌘ / ⌥
+                return "break"
+            if e.state & (self._CMD | self._OPT):
+                return None
             lo, hi = sorted((float(sl.cget("from")), float(sl.cget("to"))))
             d = 1.0 if is_int else (hi - lo) / 100.0
             sl.set(min(max(sl.get() + direction * d, lo), hi))
             command(sl.get())
             return "break"
-        sl.bind("<Left>", lambda e: step(-1))
-        sl.bind("<Right>", lambda e: step(1))
+        sl.bind("<Left>", lambda e: step(e, -1))
+        sl.bind("<Right>", lambda e: step(e, 1))
+        # ↑ / ↓ aren't a slider's: the playlist keys, else nothing (ttk's own
+        # binding would move the slider without telling the shader).
+        for k in ("<Up>", "<Down>"):
+            sl.bind(k, lambda e: self.key(e) or "break")

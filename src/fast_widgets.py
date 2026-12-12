@@ -3,7 +3,7 @@
 Every CustomTkinter widget is a canvas that draws its own rounded shapes, so
 building many is slow: a 13-slider parameter list took about half a second,
 and the parameter editor is rebuilt on every shader switch (the queue
-slideshow, ← / →). These native widgets take a fraction of that. They look
+slideshow, ↓ / ↑). These native widgets take a fraction of that. They look
 flatter (square corners) but behave the same."""
 import tkinter as tk
 from tkinter import font as tkfont

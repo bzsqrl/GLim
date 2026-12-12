@@ -704,10 +704,10 @@ class OutputView:
     there is one, that can be moved and resized. Double-click or Ctrl+F toggles
     fullscreen on the monitor it's on; Esc goes back to the window; its close
     button closes it.
-    Left / Right set `nav` (playlist). Create, use and close inside gpu(), on
+    The playlist keys go into `keys` (EditorPanel.key_action). Create, use and close inside gpu(), on
     the main thread."""
 
-    TITLE = "GLim output  (double-click or Ctrl+F: fullscreen, ←/→: queue)"
+    TITLE = "GLim output  (double-click or Ctrl+F: fullscreen, ↓/↑: play, →/←: cue, Return: go)"
 
     def __init__(self, near=None, windowed=False, max_width=1920):
         import glfw
@@ -757,7 +757,10 @@ class OutputView:
             raise RuntimeError("could not open the output window")
         _set_window_icon(glfw, self.win)
         self.closed = False
-        self.nav = 0                               # -1 / +1: Left / Right pressed (playlist)
+        self.keys = []                             # playlist keys pressed: (name, shift, cmd, opt)
+        self._PLAYLIST_KEYS = {glfw.KEY_DOWN: "down", glfw.KEY_UP: "up", glfw.KEY_RIGHT: "right",
+                               glfw.KEY_LEFT: "left", glfw.KEY_ENTER: "return",
+                               glfw.KEY_KP_ENTER: "return", glfw.KEY_TAB: "tab", glfw.KEY_SLASH: "slash"}
         self._toggle = self._escape = False
         self._last_click = None
         glfw.set_key_callback(self.win, self._key)
@@ -867,8 +870,10 @@ class OutputView:
             self._escape = True
         elif key == glfw.KEY_F and mods & mod:
             self._toggle = True
-        elif key in (glfw.KEY_LEFT, glfw.KEY_RIGHT):
-            self.nav = -1 if key == glfw.KEY_LEFT else 1
+        elif key in self._PLAYLIST_KEYS:
+            # The playlist keys (EditorPanel.key_action), as over Whorld's picture
+            self.keys.append((self._PLAYLIST_KEYS[key], bool(mods & glfw.MOD_SHIFT),
+                              bool(mods & mod), bool(mods & glfw.MOD_ALT)))
 
     def _mouse(self, win, button, action, mods):
         if button != self.glfw.MOUSE_BUTTON_LEFT or action != self.glfw.PRESS:
@@ -971,7 +976,7 @@ class HeadlessView:
 
     windowed = fullscreen = closed = False
     win = None
-    nav = 0
+    keys = []
     refresh = 60
     fb_size = (0, 0)
 
