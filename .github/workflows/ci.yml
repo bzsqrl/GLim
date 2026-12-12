@@ -1,0 +1,80 @@
+# GLim's CI: the shader test suites on macOS and Windows, and on macOS the
+# packaged app and its self-test. GitHub's machines have no graphics card, so
+# shaders render in software: Apple's renderer on macOS, Mesa's llvmpipe on
+# Windows. The expected counts are the ones in CLAUDE.md; change both together.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  macos:
+    # Homebrew's Python 3.12 and Tk 9, as the release is built with
+    runs-on: macos-15
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+    steps:
+      - uses: actions/checkout@v5
+      - name: Python
+        run: |
+          brew install python@3.12 python-tk@3.12
+          "$(brew --prefix python@3.12)/bin/python3.12" -m venv venv
+          venv/bin/python -m pip install --quiet --upgrade pip
+          venv/bin/python -m pip install --quiet -r requirements.txt
+      - name: Corpus
+        run: venv/bin/python tests/run_corpus.py --isf --expect OK=38,STATIC=2 --expect-isf OK=27,n/a=13
+      - name: Fixtures
+        run: venv/bin/python tests/run_corpus.py --isf --dir tests/fixtures --expect OK=6,STATIC=6 --expect-isf OK=9,n/a=3
+      - name: Original shaders
+        run: venv/bin/python tests/run_corpus.py --isf --dir original-shaders --expect OK=18 --expect-isf n/a=18
+      - name: Packaged app
+        # ad hoc signed; the release script signs with the Developer ID
+        run: venv/bin/python compile.py
+      - name: Self-test
+        run: sh tools/selftest.sh dist/GLim.app
+      - name: Keep the test output
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tests-out-macos
+          path: tests/out
+          if-no-files-found: ignore
+
+  windows:
+    runs-on: windows-latest
+    env:
+      GALLIUM_DRIVER: llvmpipe
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+      - name: Python packages
+        run: python -m pip install --quiet -r requirements.txt
+      - name: OpenGL 4.1 in software (Mesa)
+        # Mesa's opengl32.dll next to python.exe, found before Windows' own
+        shell: bash
+        run: |
+          v=26.3.1
+          curl -sSfL -o mesa.7z "https://github.com/pal1000/mesa-dist-win/releases/download/$v/mesa3d-$v-release-msvc.7z"
+          7z x -y -omesa mesa.7z > /dev/null
+          cp mesa/x64/*.dll "$(dirname "$(python -c 'import sys; print(sys.executable)')")"
+      - name: Corpus
+        run: python tests/run_corpus.py --isf --expect OK=38,STATIC=2 --expect-isf OK=27,n/a=13
+      - name: Fixtures
+        run: python tests/run_corpus.py --isf --dir tests/fixtures --expect OK=6,STATIC=6 --expect-isf OK=9,n/a=3
+      - name: Original shaders
+        run: python tests/run_corpus.py --isf --dir original-shaders --expect OK=18 --expect-isf n/a=18
+      - name: Keep the test output
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tests-out-windows
+          path: tests/out
+          if-no-files-found: ignore
