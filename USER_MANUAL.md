@@ -97,13 +97,13 @@ GLim saves each shader's settings (slider values, ranges, names) in a `<shader>.
 
 ## Updating and uninstalling
 
-**Update checks:** once a day, a few seconds after it starts, GLim asks GitHub whether a newer version has been released. If there is one, it shows what's new, with a **Download…** button that opens the release page; **Skip This Version** stops it asking about that one. If you're running a beta, you're offered betas too; otherwise only full releases. Nothing appears while the output is fullscreen: it waits until you leave fullscreen. **Check for Updates** (at the right of the Log heading, or in the GLim menu on macOS) checks now, and the **Check for updates automatically** box in its window turns the daily check off or on.
+**Update checks:** once a day, a few seconds after it starts, GLim asks GitHub whether a newer version has been released. If there is one, it shows what's new, with a **Download…** button that opens the release page; **Skip This Version** stops it asking about that one. If you're running a beta, you're offered betas too; otherwise only full releases. Nothing appears while the output is fullscreen: it waits until you leave fullscreen. **Check for Updates** (at the right of the Log heading, or in the GLim menu on macOS) checks now, and the **Check for updates automatically** box, in its window and in **Settings → General**, turns the daily check off or on.
 
 **To update**, replace GLim.exe (or GLim.app) with the new one. Your shaders' settings stay, since they're next to the shaders. If the TouchOSC layouts changed, copy them to your phone or tablet again: TouchOSC keeps its own copy.
 
 **To uninstall**, delete GLim.exe (or GLim.app). GLim installs nothing else, but it leaves:
 - its build workspace: `%LOCALAPPDATA%\GLim` (macOS: `~/Library/Caches/GLim`);
-- its preferences (the folders you last chose to save into, and the update-check settings) and its log, `GLim.log`: `%APPDATA%\GLim` (macOS: `~/Library/Application Support/GLim`);
+- its preferences (the folders you last chose to save into, the update-check settings and those in Settings) and its log, `GLim.log`: `%APPDATA%\GLim` (macOS: `~/Library/Application Support/GLim`);
 - the `.glim.json` settings files next to your shaders.
 
 The Build Tools, Command Line Tools and CMake are uninstalled separately, if you installed them for GLim.
@@ -319,7 +319,9 @@ Every moving part has its own rate slider (Spin, Scroll, Pulse Rate …), and in
 
 ## Remote control (OSC, TouchOSC)
 
-GLim's Studio tab can be controlled from a phone, a tablet or another computer over the network, with OSC. It's always on: GLim listens on UDP port **8000** and sends what it's doing back on port **8001**. The log says so when GLim starts, with this computer's address: `OSC remote control: 192.168.1.20, port 8000 (feedback to port 8001)`. The first time, Windows Firewall asks whether GLim may use the network: allow it on private networks, or other devices can't reach it. macOS asks for Local Network access.
+GLim's Studio tab can be controlled from a phone, a tablet or another computer over the network, with OSC. It's on unless you turn it off: GLim listens on UDP port **8010** and sends what it's doing back on port **8011**. The log says so when GLim starts, with this computer's address: `OSC remote control: 192.168.1.20, port 8010 (feedback to port 8011)`.
+
+**Settings → Input** (macOS: **GLim → Settings…**, ⌘,; on both, **Settings** at the right of the Log heading) has the **OSC remote control** switch and the two ports: **receive**, where GLim listens, and **send**, where it replies. Changes apply at once. The line under the switch says whether GLim is listening and which devices it's sending to, or why it isn't running. Up to 0.9.0-beta.5 GLim used ports 8000 and 8001; it moved so that GLim and Whorld (which uses 8000 and 8001) can run at the same time. If you set up TouchOSC for an earlier GLim, change its connection's ports to 8010 and 8011, or set GLim's back to 8000 and 8001 here. The first time, Windows Firewall asks whether GLim may use the network: allow it on private networks, or other devices can't reach it. macOS asks for Local Network access.
 
 It controls what's under the preview: play / pause, restart, ← / →, the slideshow (**Auto** and its time), the output window and fullscreen, Spout (Syphon on macOS), NDI and its size, and the loaded shader's parameters. Not the queue, **Build FFGL**, **Export ISF** or **Analyze**.
 
@@ -330,7 +332,7 @@ You need [TouchOSC](https://hexler.net/touchosc) (by hexler, for Windows, macOS,
 
 To use one:
 
-1. In TouchOSC, open **Connections → OSC** and set up any connection (the layouts send and receive on all of them; other enabled connections get GLim's messages too, which other apps ignore): **UDP**, **Host** = the GLim computer's address (from the log; `127.0.0.1` when TouchOSC runs on the same computer), **Send Port** `8000`, **Receive Port** `8001`.
+1. In TouchOSC, open **Connections → OSC** and set up any connection (the layouts send and receive on all of them; other enabled connections get GLim's messages too, which other apps ignore): **UDP**, **Host** = the GLim computer's address (from the log; `127.0.0.1` when TouchOSC runs on the same computer), **Send Port** `8010`, **Receive Port** `8011` (or the ports in GLim's Settings → Input, if you changed them).
 2. Open the layout in TouchOSC and start the control surface (▶). To get it onto a phone or tablet, copy the `.tosc` file there (by cloud drive, email or USB) and open it from TouchOSC. TouchOSC keeps its own copy of a layout on each device: after a new version of GLim's layouts, copy the file to the phone or tablet again.
 3. The status line (under the shader name on the desktop layout, at the bottom on the phone) changes to **connected: GLim on COMPUTERNAME** within a couple of seconds. If it stays at *not connected*, check the address and ports, that both are on the same network, and the firewall.
 
@@ -340,7 +342,7 @@ The layout follows GLim: the switches light up as things are turned on (from the
 
 **Parameters** take up to 24 slots, in the order of the Studio tab's list (without those kept as constants). Each value has a slot: a colour takes one per channel (R, G, B and, if it has one, A) and a point one per axis (X, Y). Unused slots are hidden. A fader covers the parameter's range (as set in the Studio tab); for a menu it steps through the options; a switch is on past the middle, and a trigger fires at the right-hand end. Moving a fader changes the value as the Studio tab's slider does, so it's saved with the shader's settings too. A shader with more than 24 values (rare) shows the first 24; the layout says e.g. *28 parameters: the first 24 are here*.
 
-**From other OSC apps** (Open Stage Control, Max, Lemur, …): send to UDP port 8000 at the GLim computer's address. Switches take `1` or `0` (no argument toggles); buttons act on a message with no argument or `1` (not on the `0` a button sends when it's released).
+**From other OSC apps** (Open Stage Control, Max, Lemur, …): send to UDP port 8010 (Settings → Input's receive port) at the GLim computer's address. Switches take `1` or `0` (no argument toggles); buttons act on a message with no argument or `1` (not on the `0` a button sends when it's released).
 
 | Address | Argument | What it does |
 | :-- | :-- | :-- |
@@ -359,7 +361,7 @@ The layout follows GLim: the switches light up as things are turned on (from the
 | `/glim/ping` | | Answered with `/glim/pong` and the computer's name |
 | `/glim/sync` | | Send the whole state again |
 
-GLim sends its state to every address that has sent it a message in the last 30 seconds (send `/glim/ping` now and then to keep it coming; the TouchOSC layouts do, every second), on port 8001 and on the port the message came from. The switches come back on their own addresses as `1` / `0`, each parameter slot as its `0 … 1` value, and these as text: `/glim/shader` (the shader's name), `/glim/queue` (e.g. `3 / 12 · next in 4s`), `/glim/time`, `/glim/auto/label` (e.g. `10 s`), `/glim/spout/name` (`Spout` or `Syphon`), `/glim/params` (how many parameters), `/glim/param/<n>/name` and `/glim/param/<n>/value` (both empty for an unused slot). Only what changes is sent again.
+GLim sends its state to every address that has sent it a message in the last 30 seconds (send `/glim/ping` now and then to keep it coming; the TouchOSC layouts do, every second), on port 8011 (Settings → Input's send port) and on the port the message came from. The switches come back on their own addresses as `1` / `0`, each parameter slot as its `0 … 1` value, and these as text: `/glim/shader` (the shader's name), `/glim/queue` (e.g. `3 / 12 · next in 4s`), `/glim/time`, `/glim/auto/label` (e.g. `10 s`), `/glim/spout/name` (`Spout` or `Syphon`), `/glim/params` (how many parameters), `/glim/param/<n>/name` and `/glim/param/<n>/value` (both empty for an unused slot). Only what changes is sent again.
 
 
 ---
@@ -383,7 +385,7 @@ GLim sends its state to every address that has sent it a message in the last 30 
   - Both devices must be on the same network. Guest and public Wi-Fi often keep devices apart.
   - Windows: allow GLim through the firewall on private networks (*Windows Security → Firewall & network protection → Allow an app through firewall*), and check that your network is set to *Private* (*Settings → Network & internet*), not *Public*.
   - macOS: turn GLim on in *System Settings → Privacy & Security → Local Network*.
-- **The log says *OSC remote control unavailable: UDP port 8000 is in use*:** another app (or a second copy of GLim) is using port 8000. Close it and restart GLim.
+- **The log says *OSC remote control unavailable: UDP port 8010 is in use*:** another app (or a second copy of GLim) is using port 8010. Choose another receive port in **Settings → Input** (the switch's status line shows when it's listening), and the same port as TouchOSC's send port; or close the other app and turn **OSC remote control** off and on again.
 
 ## Reporting problems
 
@@ -455,4 +457,4 @@ NDI® is a registered trademark of Vizrt NDI AB. GLim uses the NDI® SDK (throug
 
 ## Privacy
 
-GLim doesn't collect any data. Its only connection to the internet is the update check (see *Updating and uninstalling*): once a day, it downloads GitHub's public list of GLim releases, sending only GLim's version number. Turn it off with the **Check for updates automatically** box. Otherwise it uses your local network only for NDI output and for remote control (OSC on UDP port 8000).
+GLim doesn't collect any data. Its only connection to the internet is the update check (see *Updating and uninstalling*): once a day, it downloads GitHub's public list of GLim releases, sending only GLim's version number. Turn it off with the **Check for updates automatically** box. Otherwise it uses your local network only for NDI output and for remote control (OSC on UDP port 8010, which **Settings → Input** can change or turn off).

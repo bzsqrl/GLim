@@ -1,9 +1,12 @@
 """Remote control of the Studio tab over the network with OSC (e.g. TouchOSC).
 
-Always on: GLim listens on UDP port PORT. A client is any address that has
-sent it a message; GLim sends it the Studio tab's state, and again whenever
-something changes, to FEEDBACK_PORT on that address (and to the port the message
-came from, when that's another). A client that has sent nothing for
+On unless turned off in Settings > Input: GLim listens on a UDP port (PORT by
+default; Whorld's default is 8000, so the two apps don't clash out of the box).
+A client is any address that has sent it a message; GLim sends it the Studio
+tab's state, and again whenever something changes, to the feedback port on that
+address (FEEDBACK_PORT by default; and to the port the message came from, when
+that's another). The switch and both ports are kept in prefs.json under "osc":
+{"enabled": true, "port": 8010, "feedback_port": 8011}. A client that has sent nothing for
 CLIENT_TIMEOUT_S gets no more (the TouchOSC layouts send /glim/ping every
 second).
 
@@ -33,8 +36,11 @@ import socket
 import threading
 import time
 
-PORT = 8000                 # GLim listens here (TouchOSC: the connection's send port)
-FEEDBACK_PORT = 8001        # and replies here (TouchOSC: the connection's receive port)
+from glim import prefs
+
+PORT = 8010                 # by default GLim listens here (TouchOSC: the connection's send port)
+FEEDBACK_PORT = 8011        # and replies here (TouchOSC: the connection's receive port)
+PORT_RANGE = (1024, 65535)  # ports Settings accepts (below 1024 need administrator rights)
 PREFIX = "/glim"
 SLOTS = 24                  # parameter slots in the TouchOSC layouts (enough for every
                             # shader in original-shaders)
@@ -44,6 +50,31 @@ ECHO_HOLD_S = 0.3           # don't send an address back to the client that's mo
 AUTO_STEPS = (1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 45, 60, 90, 120, 180, 240, 300)
 
 SWITCHES = ("/play", "/auto", "/output", "/fullscreen", "/spout", "/ndi", "/ndi/720p")
+
+
+def settings():
+    """{"enabled", "port", "feedback_port"} from prefs.json, with the defaults
+    for anything missing or not usable."""
+    s = prefs.load().get("osc")
+    s = s if isinstance(s, dict) else {}
+
+    def port(key, default):
+        v = s.get(key)
+        return v if isinstance(v, int) and PORT_RANGE[0] <= v <= PORT_RANGE[1] else default
+    return {"enabled": s.get("enabled", True) is not False,
+            "port": port("port", PORT), "feedback_port": port("feedback_port", FEEDBACK_PORT)}
+
+
+def save_settings(**values):
+    data = prefs.load()
+    s = data.get("osc")
+    if not isinstance(s, dict):
+        s = data["osc"] = {}
+    s.update(values)
+    try:
+        prefs.save(data)
+    except OSError as e:                # a convenience; never get in the way
+        print(f"GLim: couldn't save OSC settings ({e})")
 
 
 def local_ip():
@@ -105,23 +136,47 @@ class OscRemote:
         """root: the Tk window (for after()); editor: the Studio tab's EditorPanel."""
         self.root, self.editor, self.log = root, editor, log
         self.server = None
+        self.port, self.feedback_port = PORT, FEEDBACK_PORT
+        self.error = None                     # why it isn't running, for Settings ("" = turned off)
         self._inbox = queue.SimpleQueue()     # (client, address, args) from the server thread
         self._clients = {}                    # ip -> {"ports", "seen", "sent", "held"}
         self._error_logged = False
+        self._ticking = False
+        self.restart()
+
+    def restart(self):
+        """(Re)start from the settings in prefs.json: at launch, and whenever
+        Settings changes the switch or a port. Logs what happened."""
+        self.close()
+        s = settings()
+        self.port, self.feedback_port = s["port"], s["feedback_port"]
+        self._clients.clear()
+        self._error_logged = False
+        if not s["enabled"]:
+            self.error = ""
+            self.log("OSC remote control is off (Settings > Input).")
+            return
         try:
             from pythonosc import dispatcher, osc_server
             d = dispatcher.Dispatcher()
             d.set_default_handler(self._received, needs_reply_address=True)
-            self.server = osc_server.BlockingOSCUDPServer(("0.0.0.0", PORT), d)
+            self.server = osc_server.BlockingOSCUDPServer(("0.0.0.0", self.port), d)
         except ImportError:
-            log("OSC remote control unavailable: python-osc is not installed.")
+            self.error = "python-osc is not installed"
+            self.log("OSC remote control unavailable: python-osc is not installed.")
             return
         except OSError as e:
-            log(f"OSC remote control unavailable: UDP port {PORT} is in use ({e}).")
+            self.error = f"UDP port {self.port} is in use by another app (or another GLim)"
+            self.log(f"OSC remote control unavailable: UDP port {self.port} is in use ({e}). "
+                     "Choose another port in Settings > Input.")
             return
+        self.error = None
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
-        log(f"OSC remote control: {local_ip()}, port {PORT} (feedback to port {FEEDBACK_PORT}).")
-        root.after(TICK_MS, self._tick)
+        self.log(f"OSC remote control: {local_ip()}, port {self.port} "
+                 f"(feedback to port {self.feedback_port}).")
+        if not self._ticking:
+            self._ticking = True
+            self.root.after(TICK_MS, self._tick)
 
     def close(self):
         if self.server:
@@ -129,11 +184,16 @@ class OscRemote:
             self.server.server_close()
             self.server = None
 
+    def clients(self):
+        """The addresses GLim is sending to now, for Settings."""
+        return sorted(self._clients)
+
     def _received(self, client, address, *args):      # the server's thread
         self._inbox.put((client, address, args))
 
     def _tick(self):
         if not self.server:
+            self._ticking = False
             return
         try:
             while True:
@@ -161,7 +221,7 @@ class OscRemote:
         if c is None:
             c = self._clients[ip] = {"sent": {}, "held": {}}
         c["seen"] = now
-        c["ports"] = {FEEDBACK_PORT, port}
+        c["ports"] = {self.feedback_port, port}
         if address == PREFIX + "/ping":
             self._send(c, ip, PREFIX + "/pong", f"GLim on {socket.gethostname()}")
             return

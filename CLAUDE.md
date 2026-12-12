@@ -5,6 +5,7 @@ Desktop app (Windows + macOS) that plays GLSL shaders live (ISF, Shadertoy, GLSL
 ## Layout
 - `src/main_gui.py` — the window (`GLimApp`): Queue and Studio tabs, the Log, update checks, the macOS menu bar, the `--selftest` entry. Entry point.
 - `src/editor_panel.py` — the Studio tab's editor: preview, parameters, fullscreen / output window, senders.
+- `src/settings_window.py` — Settings (GLim > Settings… ⌘, on macOS; Settings at the Log heading): tabs named and ordered as Whorld's Settings (General, Input), so the suite keeps things in the same places. Only add tabs that have something in them.
 - `src/ctk_fixes.py` — patches to CustomTkinter 6.0.0 internals (button clicks; scrolling with Tk 9 on macOS). Check them when raising CustomTkinter.
 - `src/error_log.py` — `GLim.log` in the settings folder: the Log panel's lines, error tracebacks, crash reports.
 - `glim/` — the library: conversion (`pipeline.py`, `convert.py`, `ir.py`), emitters (`emit_ffgl.py`, `emit_isf.py`), GPU validation and preview (`validate.py`), plugin builder (`build_ffgl.py`), prefs (`prefs.py`), update checks (`updates.py`), command line (`__main__.py`). `glim/__init__.py` holds `__version__`.
@@ -35,6 +36,7 @@ Desktop app (Windows + macOS) that plays GLSL shaders live (ISF, Shadertoy, GLSL
 - The detached output window floats (`OutputView._float`: NSFloatingWindowLevel on macOS, GLFW FLOATING elsewhere), so clicking GLim doesn't hide it; fullscreen raises it above the menu bar (`_cover`) and Esc returns it to floating.
 - On macOS GLim sets its own menu bar (`_add_app_menu`): GLim menu with Check for Updates…, Edit, Window, Help (GLim Help opens the online manual through `::tk::mac::ShowHelp`). The Edit menu's shortcuts must not double up with the text widgets' own: check that one ⌘V pastes once.
 - Report a Bug / Request a Feature (`GLimApp.report`) open the forms in `.github/ISSUE_TEMPLATE` with `version`, `system` and `gpu` filled in through URL parameters named by the fields' ids: keep the ids and the code in step. Report a Bug also reveals `GLim.log`.
+- OSC remote control (`src/osc_remote.py`) listens on UDP 8010 and replies to 8011 by default, so it never clashes with Whorld's 8000/8001 when both run (until beta.5 GLim used 8000/8001). The switch and ports live in `prefs.json` under `"osc"` (`{"enabled", "port", "feedback_port"}`), set in Settings > Input; `OscRemote.restart()` applies them. The TouchOSC layouts' notes name the default ports: rebuild them (`tools/build_touchosc.py`) if the defaults change.
 - The update check (`glim/updates.py`) sends only GLim's version in the User-Agent. Its settings live in `prefs.json` under `"updates"`. `GLIM_UPDATE_TEST_VERSION=<version>` pretends to be another version.
 - Some files have Windows line endings (CRLF), e.g. `src/main_gui.py`, `src/ctk_fixes.py`, `tools/make_notices.py`; the rest have LF. Keep each file's endings when editing (a script that rewrites a file must preserve them): check with `git diff --stat` that only the lines you changed show up.
 - FFGL plugins GLim builds get bundle IDs `com.busysquirrel.glim.plugin.*`: leave them, so rebuilt plugins keep their identity.

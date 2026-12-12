@@ -7,8 +7,8 @@ computer or tablet) and touchosc/GLim_phone.tosc (portrait pages for tall
 phones such as the Pixel 7a: CONTROL, then the parameters 8 to a page).
 
 Both send and receive on all of TouchOSC's connections, so any one can be
-used: set it to UDP, host = the GLim computer's address, send port 8000,
-receive port 8001 (osc_remote.PORT / FEEDBACK_PORT). Other enabled connections
+used: set it to UDP, host = the GLim computer's address, send port 8010,
+receive port 8011 (osc_remote.PORT / FEEDBACK_PORT; Settings > Input can change them). Other enabled connections
 get the /glim messages too, which other apps ignore.
 
 Switches and faders take GLim's feedback on their own addresses (TouchOSC
@@ -25,6 +25,7 @@ import uuid
 import zlib
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))           # glim (osc_remote's prefs)
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 import osc_remote as R                                                 # noqa: E402
 

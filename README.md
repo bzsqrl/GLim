@@ -61,7 +61,7 @@ Each shader is converted, compiled and rendered on this computer's GPU (use `ven
 | Path | What |
 | :-- | :-- |
 | `glim/` | Core library: conversion, GLSL and ISF emitters, GPU validation and preview, plugin builder, update check (`updates.py`), command line |
-| `src/` | The GUI (`main_gui.py`, `editor_panel.py`) and OSC remote control (`osc_remote.py`) |
+| `src/` | The GUI (`main_gui.py`, `editor_panel.py`, `settings_window.py`) and OSC remote control (`osc_remote.py`, UDP 8010/8011 by default) |
 | `templates/ffgl/` | The C++ FFGL plugin runtime, driven by a generated `ShaderData.h` |
 | `boilerplates/ffgl/` | The Resolume FFGL SDK, vendored (BSD license, see its `LICENSE.md`) |
 | `original-shaders/` | The shaders that ship with GLim (CC0) |

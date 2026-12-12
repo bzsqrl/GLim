@@ -27,6 +27,7 @@ import error_log                                                       # noqa: E
 import swipe                                                           # noqa: E402
 import theme as T                                                      # noqa: E402
 from osc_remote import OscRemote                                       # noqa: E402
+from settings_window import SettingsWindow                             # noqa: E402
 
 ctk_fixes.apply()       # before any widget exists: buttons that ignored some clicks
 
@@ -176,7 +177,8 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         self.after(10, lambda: T.colour_title_bar(self))
 
         self._build_layout()
-        # OSC remote control of the Studio tab (e.g. TouchOSC): always on.
+        # OSC remote control of the Studio tab (e.g. TouchOSC): on and its ports
+        # in Settings > Input.
         self.osc = OscRemote(self, self.editor, self.log)
         threading.excepthook = self._thread_exception
         swipe.install(self)                  # two-finger swipes on sliders (macOS)
@@ -281,6 +283,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         link("Report a Bug", lambda: self.report("bug_report.yml"))
         link("Request a Feature", lambda: self.report("feature_request.yml"))
         self.btn_updates = link("Check for Updates", lambda: self.check_for_updates(manual=True))
+        link("Settings", self.show_settings)
         self.textbox_log = ctk.CTkTextbox(frame_log, font=T.mono(12), fg_color=T.PANEL,
                                           text_color=T.LOG, height=110)
         self.textbox_log.grid(row=1, column=0, padx=8, pady=(0, 8), sticky="ew")
@@ -536,7 +539,13 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         bar.add_cascade(label="Help", menu=help_menu)
         self.createcommand("::tk::mac::ShowHelp",
                            lambda *args: webbrowser.open("https://glim.sqrl.biz/USER_MANUAL"))
+        # Defining it makes macOS's Settings… (⌘,) item in the GLim menu work
+        self.createcommand("::tk::mac::ShowPreferences", lambda *args: self.show_settings())
         tk.Tk.configure(self, menu=bar)
+
+    def show_settings(self, tab=None):
+        """The Settings window (src/settings_window.py)."""
+        return SettingsWindow.show(self, tab)
 
     # -----------------------------------------------------------------------
     # Report a Bug / Request a Feature (.github/ISSUE_TEMPLATE)
