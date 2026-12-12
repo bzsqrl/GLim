@@ -22,6 +22,8 @@ venv\Scripts\python src\main_gui.py
 
 GLEW is downloaded on the first plugin build.
 
+To make a Windows release, follow [WINDOWS_RELEASE.md](WINDOWS_RELEASE.md).
+
 ### macOS
 
 Needs macOS 13 or later, Python 3.15 from [python.org](https://www.python.org/downloads/macos/) (the universal2 installer, which comes with Tk 9) and [CMake](https://cmake.org/download/).
