@@ -29,6 +29,14 @@ ffgl_sdk = [(os.path.join(root, f), os.path.relpath(root, '.'))
             for f in files]
 
 if MAC:
+    # Our own universal Tk 9 drag-and-drop library (build_tkdnd_mac.sh), in place
+    # of tkinterdnd2's: it has none for Intel Macs (the app won't start there
+    # without one), and its Apple silicon one needs macOS 14.
+    tkdnd_dir = os.path.join('libs', 'tkdnd')
+    tkdnd_folders = ('osx-arm64-tcl9', 'osx-x64-tcl9')
+    for folder in tkdnd_folders:
+        if not os.path.isdir(os.path.join(tkdnd_dir, folder)):
+            raise SystemExit(f"Missing {tkdnd_dir}/{folder}: run sh build_tkdnd_mac.sh")
     # Plugins link the system OpenGL framework; no GLEW needed.
     # Syphon output: syphon-python loads its Syphon.framework from the package folder.
     platform_datas = collect_data_files('syphon')
@@ -65,6 +73,20 @@ a.binaries = [b for b in a.binaries
               if not os.path.normpath(b[0]).startswith(os.path.join('OpenGL', 'DLLS'))]
 a.datas = [d for d in a.datas
            if not os.path.normpath(d[0]).startswith(os.path.join('OpenGL', 'DLLS'))]
+if MAC:
+    # Replace everything under tkinterdnd2/tkdnd (its libraries for every OS) with
+    # our two folders. After Analysis, not via datas: PyInstaller keeps only the
+    # first entry for a destination, which would be tkinterdnd2's own library.
+    a.datas = [e for e in a.datas if not e[0].startswith('tkinterdnd2/tkdnd/')]
+    a.binaries = [e for e in a.binaries if not e[0].startswith('tkinterdnd2/tkdnd/')]
+    for folder in tkdnd_folders:
+        for name in sorted(os.listdir(os.path.join(tkdnd_dir, folder))):
+            src = os.path.abspath(os.path.join(tkdnd_dir, folder, name))
+            dest = f'tkinterdnd2/tkdnd/{folder}/{name}'
+            if name.endswith('.dylib'):
+                a.binaries.append((dest, src, 'BINARY'))   # signed like the other binaries
+            else:
+                a.datas.append((dest, src, 'DATA'))
 
 pyz = PYZ(a.pure)
 
@@ -83,11 +105,11 @@ if MAC:
         console=False,
         disable_windowed_traceback=False,
         argv_emulation=False,
-        target_arch=None,
+        target_arch='universal2',               # Apple silicon and Intel (setup_mac_venv.sh)
         # mac_release.sh sets this to the keychain's Developer ID; unset, the
         # binaries are signed ad hoc as before (compile.py seals the app).
         codesign_identity=os.environ.get('GLIM_SIGN_IDENTITY') or None,
-        entitlements_file=None,
+        entitlements_file=os.path.join('assets', 'entitlements.plist'),
     )
     coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name='GLim')
     app = BUNDLE(
@@ -99,9 +121,9 @@ if MAC:
             'CFBundleShortVersionString': '.'.join(map(str, NUMBERS)),
             'CFBundleVersion': VERSION,
             'NSHighResolutionCapable': True,
-            # Homebrew's Python and Tcl/Tk, bundled here, are built for macOS 14:
-            # on older systems Finder should say so instead of the app crashing.
-            'LSMinimumSystemVersion': '14.0',
+            # cyndilib's (NDI) wheels need macOS 13; everything else less. On older
+            # systems Finder says so instead of the app crashing.
+            'LSMinimumSystemVersion': '13.0',
             # NDI finds and announces sources on the local network (Bonjour), which
             # macOS only allows once the user grants Local Network access.
             'NSLocalNetworkUsageDescription':

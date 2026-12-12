@@ -2,7 +2,7 @@
 
 GLim turns GLSL shaders (ISF, Shadertoy, GLSL Sandbox) into **FFGL 2 plugins** for Resolume 7.21.3+ and **ISF files** for MadMapper and other ISF hosts. It previews them live, gives every parameter a slider, and can send its output over Spout, Syphon or NDI, under OSC remote control.
 
-**Download:** the Windows and macOS (Apple Silicon) builds are on the [Releases](https://github.com/bzsqrl/GLim/releases) page. Each zip includes the user manual, 18 shaders to start with and the TouchOSC layouts. [USER_MANUAL.md](USER_MANUAL.md) covers installing and using GLim.
+**Download:** the Windows and macOS (Apple Silicon and Intel) builds are on the [Releases](https://github.com/bzsqrl/GLim/releases) page. Each zip includes the user manual, 18 shaders to start with and the TouchOSC layouts. [USER_MANUAL.md](USER_MANUAL.md) covers installing and using GLim.
 
 **Made with AI.** GLim was built with AI coding tools, Claude Code (by Anthropic) and Google Antigravity. Most of its code, the shaders that come with it and its documentation were written by AI, directed by a person who decided what GLim should do and tested each version on Windows and macOS, in Resolume and MadMapper.
 
@@ -24,15 +24,15 @@ GLEW is downloaded on the first plugin build.
 
 ### macOS
 
-Needs an Apple Silicon Mac with macOS 14 or later, plus Homebrew's Python 3.12 with Tk.
+Needs macOS 13 or later, Python 3.15 from [python.org](https://www.python.org/downloads/macos/) (the universal2 installer, which comes with Tk 9) and [CMake](https://cmake.org/download/).
 
 ```
-xcode-select --install                          # Apple's compilers
-brew install python@3.12 python-tk@3.12 cmake   # Homebrew: https://brew.sh
-/opt/homebrew/bin/python3.12 -m venv venv
-venv/bin/pip install -r requirements.txt
+xcode-select --install          # Apple's compilers
+sh setup_mac_venv.sh            # venv: every package for Apple Silicon and Intel
 venv/bin/python src/main_gui.py
 ```
+
+The app is universal: `setup_mac_venv.sh` merges the packages that come in one build per chip, and `build_tkdnd_mac.sh` builds the drag-and-drop library for both (`mac_release.sh` runs it when needed).
 
 ### Command line
 

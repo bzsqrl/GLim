@@ -124,7 +124,7 @@ def due():
 
 def _ssl_context():
     # The packaged app's Python can't count on finding the system's certificates
-    # (on macOS it looks in Homebrew's folder), so use certifi's, bundled with it.
+    # (on macOS it looks in its build's own folder), so use certifi's, bundled with it.
     try:
         import certifi
         return ssl.create_default_context(cafile=certifi.where())

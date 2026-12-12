@@ -1,10 +1,11 @@
 #!/bin/sh
-# Builds a signed, notarized GLim.app (Apple silicon, macOS 14+) and packages
+# Builds a signed, notarized, universal GLim.app (Apple silicon and Intel,
+# macOS 13+) and packages
 # it for release as _release/GLim-<version>-macos.zip: a GLim-<version> folder
 # with the app and the package files compile.py writes (license, notices,
 # manual, original shaders, TouchOSC layouts).
 #   sh mac_release.sh
-# Run from anywhere; uses venv (or $GLIM_PYTHON), set up as in README.md.
+# Run from anywhere; uses venv (or $GLIM_PYTHON), made by setup_mac_venv.sh.
 # Signing uses the keychain's Developer ID Application certificate
 # (GLIM_SIGN_IDENTITY picks one if there are several), so no name or team ID is
 # kept in the repository. Notarizing uses the keychain profile made by
@@ -14,6 +15,12 @@ set -eu
 repo=$(cd "$(dirname "$0")" && pwd)
 cd "$repo"
 python=${GLIM_PYTHON:-$repo/venv/bin/python}
+export GLIM_PYTHON="$python"
+case "$(lipo -archs "$("$python" -c 'import sys; print(sys.executable)')")" in
+	*x86_64*arm64*|*arm64*x86_64*) ;;
+	*) echo "$python is not a universal Python: run sh setup_mac_venv.sh" >&2; exit 1;;
+esac
+[ -d libs/tkdnd/osx-arm64-tcl9 ] && [ -d libs/tkdnd/osx-x64-tcl9 ] || sh build_tkdnd_mac.sh
 
 identity=${GLIM_SIGN_IDENTITY:-$(security find-identity -v -p codesigning |
 	sed -n 's/.*"\(Developer ID Application: .*\)"$/\1/p' | head -n 1)}
@@ -25,6 +32,18 @@ echo "Signing with $identity"
 GLIM_SIGN_IDENTITY="$identity" "$python" compile.py
 app="$repo/dist/GLim.app"
 version=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$app/Contents/Info.plist")
+
+# Every binary must run on both CPU types, and each one's drag-and-drop folder
+# must have its library, or the app won't start
+thin=$(find "$app" -type f | while read -r f; do
+	file -b "$f" | grep -q '^Mach-O' || continue
+	case "$(lipo -archs "$f" 2>/dev/null)" in (*x86_64*arm64*|*arm64*x86_64*) ;; (*) echo "${f#"$app"/}";; esac
+done)
+[ -z "$thin" ] || { echo "Not universal:" >&2; echo "$thin" >&2; exit 1; }
+for folder in osx-arm64-tcl9 osx-x64-tcl9; do
+	ls "$app/Contents/Frameworks/tkinterdnd2/tkdnd/$folder/"libtcl9tkdnd*.dylib >/dev/null 2>&1 ||
+		{ echo "No tkdnd library in the app's $folder" >&2; exit 1; }
+done
 
 # No binary may need a newer macOS than the app says it runs on
 min_os=$(/usr/libexec/PlistBuddy -c "Print LSMinimumSystemVersion" "$app/Contents/Info.plist")
@@ -52,8 +71,10 @@ done || bad=1
 codesign --verify --deep --strict "$app"
 echo "Signature OK"
 
-# The signed app must work: its headless self-test (tools/selftest.sh).
-sh "$repo/tools/selftest.sh" "$app"
+# The signed app must work on both CPU types: its headless self-test
+# (tools/selftest.sh), natively and on Intel code under Rosetta
+sh "$repo/tools/selftest.sh" "$app" arm64
+sh "$repo/tools/selftest.sh" "$app" x86_64
 
 out="$repo/_release"
 stage="$out/GLim-$version"

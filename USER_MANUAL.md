@@ -41,8 +41,8 @@ All of these keep running as you switch shaders, so a queue of shaders can drive
 - *Only for building FFGL plugins:* Microsoft's free Build Tools for Visual Studio (see *Installing on Windows*). Everything else works without them.
 
 **macOS**
-- A Mac with **Apple Silicon** (M1 or later). GLim.app doesn't run on Intel Macs.
-- **macOS 14 Sonoma** or later.
+- A Mac with **Apple Silicon** or an **Intel** processor.
+- **macOS 13 Ventura** or later.
 - *Only for building FFGL plugins:* Apple's free Xcode Command Line Tools and CMake (see *Installing on macOS*).
 
 **For the plugins you make:** Resolume 7.21.3 or later, or another FFGL 2 host. Mac plugins are universal: they also run on Intel Macs (macOS 10.15+).
@@ -420,14 +420,14 @@ Attach the `selftest.log` from the `selftest` folder (the plugin it builds there
 
 ### Prerequisites (macOS)
 
-- **Python 3.12** (Homebrew `python@3.12` and `python-tk@3.12`) with the packages in `requirements.txt`: `venv/bin/pip install -r requirements.txt`
-- **CMake** (`brew install cmake`)
+- **Python 3.15** from python.org (the universal2 installer, with Tk 9). `sh setup_mac_venv.sh` makes `venv` with the packages in `requirements.txt`, each for both Apple Silicon and Intel.
+- **CMake** ([cmake.org](https://cmake.org/download/), or `brew install cmake`)
 - **Xcode Command Line Tools** (`xcode-select --install`). The full Xcode app isn't needed.
 
 ### Running and packaging
 
 - **GUI:** `venv\Scripts\python src\main_gui.py` (macOS: `venv/bin/python src/main_gui.py`). It asks where to write plugins, ISF files and saved code, and remembers the folders in `prefs.json` (`glim/prefs.py`) in `%APPDATA%\GLim` (macOS: `~/Library/Application Support/GLim`). The command line below writes to the project's `output` folder unless you pass `--out`.
-- **Packaged app:** `venv\Scripts\python compile.py` builds `dist\GLim.exe`; on macOS, `venv/bin/python compile.py` builds `dist/GLim.app` (Apple Silicon, signed ad hoc). For a release, `sh mac_release.sh` builds it signed with the keychain's Developer ID, checks the signatures, runs the self-test, notarizes and staples the app, and writes `_release/GLim-<version>-macos.zip`. It uses the `whorld-notary` notarytool profile (`GLIM_NOTARY_PROFILE` picks another). It also copies the rest of the package into `dist`: the `original-shaders` and `touchosc` folders, `LICENSE.txt`, `THIRD_PARTY_NOTICES.txt` (`tools/make_notices.py`: the licenses of what this platform's build bundles) and `USER_MANUAL.html` (`tools/build_manual.py`, from this file). The version is `__version__` in `glim/__init__.py`: it's shown in the title bar, the log and `selftest.log`, and stamped on GLim.exe (*Properties → Details*) and GLim.app. Headless check: `GLim.exe --selftest <shader> <dir>` (macOS: `GLim.app/Contents/MacOS/GLim --selftest <shader> <dir>`) writes `selftest.log` into `<dir>`.
+- **Packaged app:** `venv\Scripts\python compile.py` builds `dist\GLim.exe`; on macOS, `venv/bin/python compile.py` builds `dist/GLim.app` (universal, signed ad hoc; it needs the drag-and-drop library from `sh build_tkdnd_mac.sh`). For a release, `sh mac_release.sh` builds it signed with the keychain's Developer ID, checks that every binary is universal and signed, runs the self-test on both Apple Silicon and Intel code, notarizes and staples the app, and writes `_release/GLim-<version>-macos.zip`. It uses the `whorld-notary` notarytool profile (`GLIM_NOTARY_PROFILE` picks another). It also copies the rest of the package into `dist`: the `original-shaders` and `touchosc` folders, `LICENSE.txt`, `THIRD_PARTY_NOTICES.txt` (`tools/make_notices.py`: the licenses of what this platform's build bundles) and `USER_MANUAL.html` (`tools/build_manual.py`, from this file). The version is `__version__` in `glim/__init__.py`: it's shown in the title bar, the log and `selftest.log`, and stamped on GLim.exe (*Properties → Details*) and GLim.app. Headless check: `GLim.exe --selftest <shader> <dir>` (macOS: `GLim.app/Contents/MacOS/GLim --selftest <shader> <dir>`) writes `selftest.log` into `<dir>`.
 - **TouchOSC layouts:** edit `tools/build_touchosc.py` and run `venv\Scripts\python tools\build_touchosc.py`, or edit them in TouchOSC's editor.
 
 ### Command line

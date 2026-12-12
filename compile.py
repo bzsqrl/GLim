@@ -28,7 +28,8 @@ def seal_mac_app(app):
                 shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
                 os.symlink(os.path.join("Versions", "Current", name), path)
         subprocess.check_call(sign + [fw])
-    subprocess.check_call(sign + [app])
+    # The app's entitlements (assets/entitlements.plist): its Intel code needs them
+    subprocess.check_call(sign + ["--entitlements", os.path.join("assets", "entitlements.plist"), app])
     subprocess.check_call(["codesign", "--verify", "--deep", "--strict", app])
 
 def package_files(root):
