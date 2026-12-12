@@ -23,6 +23,8 @@ PREVIEW_W, PREVIEW_H = 384, 216
 SMALL_FPS_WITH_OUTPUT = 10      # small preview rate while the output window draws the full one
 SMALL_FPS_SENDING = 30          # ... and while only Spout / Syphon / NDI is (no window), as without output
 AUTO_SECONDS = 10.0             # slideshow: default time each queue shader shows
+BLACKOUT_FADE_S = 1.0           # Blackout fades to black and back over this, as Whorld's
+STEP_S = 1 / 60                 # Step (⌥Space while paused): one frame
 AUTO_MIN_SECONDS = 1.0
 GPU_REFRESH_S = 0.25            # live GPU readout update interval (output open)
 GPU_SAMPLE_S = 1.0              # Analyze with the output open (Live off): time the output this long
@@ -78,6 +80,28 @@ class RemoteControl:
         self.options = options      # choice: the option labels
 
 
+def _eye_image(kind, size=16):
+    """The Blackout button's icon, as Whorld's eye: "open" (showing) or "shut"
+    (faded out: the eye with a slash). Drawn at 4x and scaled down, for smooth edges."""
+    from PIL import ImageDraw
+    s = size * 4
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    fg = T.FG
+    w = max(2, s // 12)
+    # Almond outline: two arcs, and the pupil
+    box = (s * 0.06, s * 0.22, s * 0.94, s * 1.18)
+    d.arc(box, 200, 340, fill=fg, width=w)
+    box = (s * 0.06, s * -0.18, s * 0.94, s * 0.78)
+    d.arc(box, 20, 160, fill=fg, width=w)
+    r = s * 0.15
+    d.ellipse((s / 2 - r, s / 2 - r, s / 2 + r, s / 2 + r), fill=fg)
+    if kind == "shut":
+        d.line((s * 0.18, s * 0.86, s * 0.82, s * 0.14), fill=fg, width=w)
+    im = im.resize((size * 2, size * 2), Image.LANCZOS)        # 2x for Retina; CTkImage scales
+    return ctk.CTkImage(light_image=im, dark_image=im, size=(size, size))
+
+
 def _tk_bg(widget):
     """The colour a CustomTkinter frame actually shows (for plain Tk children)."""
     return tk.Frame.cget(widget, "bg")
@@ -94,6 +118,10 @@ class EditorPanel(ctk.CTkFrame):
         self.res = None
         self.previewer = None
         self.playing = True
+        self._steps = 0                       # Step presses not yet drawn (while paused)
+        # Blackout (⌘B, the eye): (on, level when last switched, when). Read by the
+        # output thread too, so it's one tuple, replaced whole (blackout_level).
+        self._blackout = (False, 0.0, 0.0)
         self.sim_time = 0.0
         self.last_tick = None
         self._photo = None
@@ -141,6 +169,11 @@ class EditorPanel(ctk.CTkFrame):
         self.preview.pack(padx=8, pady=(0, 6))
         transport = ctk.CTkFrame(left, fg_color="transparent")
         transport.pack(fill="x", padx=8)
+        # The eye: Blackout (⌘B), red while the picture is faded out (as Whorld's Perform Bar).
+        self._eye_images = {kind: _eye_image(kind) for kind in ("open", "shut")}
+        self.btn_blackout = ctk.CTkButton(transport, text="", image=self._eye_images["open"], width=36,
+                                          command=toggle_command(self.toggle_blackout))
+        self.btn_blackout.pack(side="left", padx=(0, 10))
         self.btn_play = ctk.CTkButton(transport, text="⏸", width=36, command=toggle_command(self._toggle_play))
         self.btn_play.pack(side="left")
         ctk.CTkButton(transport, text="⟲", width=36, command=self.restart).pack(side="left", padx=4)
@@ -344,7 +377,53 @@ class EditorPanel(ctk.CTkFrame):
 
     def _toggle_play(self):
         self.playing = not self.playing
+        self._steps = 0
         self.btn_play.configure(text="⏸" if self.playing else "▶")
+
+    def step_frame(self):
+        """Step (⌥Space): while paused, move the shader on one frame (as Whorld's);
+        playing, it pauses first, so the next press steps."""
+        if self.playing:
+            self._toggle_play()
+            return
+        self._steps = min(self._steps + 1, 4)      # held down: no more than a few behind
+
+    def _clock(self, dt):
+        """How far the clock moves this frame: dt while playing; while paused, one
+        frame for a pending Step, else nothing."""
+        if self.playing:
+            return dt
+        if self._steps:
+            self._steps -= 1
+            return STEP_S
+        return 0.0
+
+    # ── Blackout ─────────────────────────────────────────────────────────────
+    # ⌘B (Ctrl+B), the eye and OSC /glim/blackout fade every picture GLim shows to
+    # black over BLACKOUT_FADE_S, and again back: the output window, fullscreen,
+    # Spout / Syphon, NDI and the small preview, as Whorld's blackout does. The
+    # shader runs on underneath. GLim always starts with the picture showing.
+
+    def blackout_level(self):
+        """0 (showing) to 1 (black), now."""
+        on, level, t = self._blackout
+        step = (time.perf_counter() - t) / BLACKOUT_FADE_S
+        return min(level + step, 1.0) if on else max(level - step, 0.0)
+
+    @property
+    def blacked_out(self):
+        return self._blackout[0]
+
+    def set_blackout(self, on):
+        on = bool(on)
+        if on != self._blackout[0]:
+            self._blackout = (on, self.blackout_level(), time.perf_counter())
+            fg, hover = (T.RED, T.RED_HOVER) if on else self._output_btn_colors
+            self.btn_blackout.configure(fg_color=fg, hover_color=hover,
+                                        image=self._eye_images["shut" if on else "open"])
+
+    def toggle_blackout(self):
+        self.set_blackout(not self._blackout[0])
 
     def _input_choice(self, choice):
         if choice == "Load image…":
@@ -568,7 +647,9 @@ class EditorPanel(ctk.CTkFrame):
     _TYPING_WIDGETS = (tk.Text, tk.Entry, tk.Spinbox, ttk.Entry)
     _LIST_WIDGETS = (tk.Listbox, ttk.Treeview)
     _KEY_NAMES = {"Down": "down", "Up": "up", "Right": "right", "Left": "left", "Return": "return",
-                  "KP_Enter": "return", "Tab": "tab",
+                  "KP_Enter": "return", "Tab": "tab", "b": "b", "B": "b",
+                  # Space: macOS names it "nobreakspace" with Option held
+                  "space": "space", "nobreakspace": "space",
                   # / : Tk 9 on macOS names it "/" (and "÷" with Option), elsewhere "slash"
                   "slash": "slash", "/": "slash", "division": "slash", "÷": "slash"}
     if sys.platform == "darwin":
@@ -619,6 +700,16 @@ class EditorPanel(ctk.CTkFrame):
                 return ("random",)
             if opt and not cmd:
                 return ("cue_random",)
+        elif name == "space":
+            # Whorld's: ⇧Space pauses anywhere, Space over the picture, ⌥Space steps
+            # (Windows: Ctrl+Space, since Alt+Space opens the window menu there).
+            if (opt and not cmd) or (sys.platform == "win32" and cmd and not opt):
+                return ("step",)
+            if not (cmd or opt) and (shift or over):
+                return ("pause",)
+        elif name == "b":
+            if cmd and not (opt or shift):
+                return ("blackout",)
         return None
 
     def key(self, e):
@@ -627,15 +718,19 @@ class EditorPanel(ctk.CTkFrame):
         name = self._KEY_NAMES.get(e.keysym)
         if name is None:
             return None
-        focus = self._focus()
-        if (isinstance(focus, self._TYPING_WIDGETS + self._LIST_WIDGETS)
-                and focus.winfo_viewable()):
-            return None
         action = self.key_action(name, bool(e.state & 0x1), bool(e.state & self._CMD),
                                  bool(e.state & self._OPT), self._over_picture())
         if action is None:
             return None
-        if e.keysym in self._held_keys:     # held down: no repeats
+        # A text box types (Space, arrows, Return); a list keeps its arrows and
+        # Return. Blackout works everywhere, Pause and Step in lists too (as Whorld's).
+        focus = self._focus()
+        visible = focus is not None and focus.winfo_viewable()
+        if visible and isinstance(focus, self._TYPING_WIDGETS) and action[0] != "blackout":
+            return None
+        if visible and isinstance(focus, self._LIST_WIDGETS) and action[0] not in ("blackout", "pause", "step"):
+            return None
+        if e.keysym in self._held_keys and action[0] != "step":    # held down: no repeats
             return "break"
         self._held_keys.add(e.keysym)
         self.do_action(action)
@@ -657,6 +752,12 @@ class EditorPanel(ctk.CTkFrame):
             self.play_random()
         elif kind == "cue_random":
             self.cue_random()
+        elif kind == "pause":
+            self._toggle_play()
+        elif kind == "step":
+            self.step_frame()
+        elif kind == "blackout":
+            self.toggle_blackout()
 
     # Widgets a click elsewhere takes the focus from: sliders, the code box, the
     # log and text fields (whose edits commit as they lose it).
@@ -819,6 +920,7 @@ class EditorPanel(ctk.CTkFrame):
         return {"playing": self.playing, "auto": self.auto, "auto_seconds": self.auto_seconds,
                 "output": self._output_btn_open, "fullscreen": self._fullscreen_btn_on,
                 "spout": self.send_on["spout"], "ndi": self.send_on["ndi"], "ndi_size": self.ndi_size,
+                "blackout": self.blacked_out,
                 "sender": V.SENDER_KIND or "", "shader": shader,
                 "queue": self.lbl_queue.cget("text"), "time": self.sim_time, "cue": self._cue_text()}
 
@@ -1027,10 +1129,11 @@ class EditorPanel(ctk.CTkFrame):
         try:
             from glim import validate as V
             speed = self._speed()
-            if self.playing:
-                self.sim_time += dt * speed
+            step = self._clock(min(dt, 0.25))
+            self.sim_time += step * speed
             with V.gpu():
-                self.previewer.render_frame(self.sim_time, min(dt, 0.25) * speed if self.playing else 0.0)
+                self.previewer.render_frame(self.sim_time, step * speed)
+                self.previewer.fade(self.blackout_level())
                 px = self.previewer.read()
         except Exception as e:
             self.log(f"Preview stopped: {e}")
@@ -1063,6 +1166,7 @@ class EditorPanel(ctk.CTkFrame):
             speed = next((float(pv.values.get(i, p.default)) for i, p in enumerate(pv.ir.params)
                           if p.kind == "speed"), 1.0)      # pv's own params (self.res may be newer)
             pv.render_frame(self.sim_time, dt * speed if self.playing else 0.0)
+            pv.fade(self.blackout_level())
             fs["small_px"] = pv.read()
         except Exception:
             self._small_visible = False
@@ -1150,15 +1254,16 @@ class EditorPanel(ctk.CTkFrame):
                             pv.resize(*size)
                             view.reattach()
                         speed = self._speed(res, pv)
-                        if self.playing:
-                            self.sim_time += dt * speed
+                        step = self._clock(dt)
+                        self.sim_time += step * speed
                         timing = self.gpu_live or start < fs.get("sample_until", 0.0)
                         if timing:
                             fs["timer"].begin()
-                        pv.render_frame(self.sim_time, dt * speed if self.playing else 0.0)
+                        pv.render_frame(self.sim_time, step * speed)
                         if timing:
                             fs["timer"].end()
                             fs["gpu"] = (fs["timer"].ms, (pv.width, pv.height))
+                        pv.fade(self.blackout_level())
                         view.show(pv)          # vsync in the swap paces this loop
                         for kind, sender in list(senders.items()):
                             try:

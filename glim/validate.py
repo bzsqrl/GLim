@@ -69,6 +69,7 @@ class _Context:
         gl.glVertexAttribPointer(1, 2, gl.GL_FLOAT, False, 24, ctypes.c_void_p(16))
         self.vs = self._shader(gl.GL_VERTEX_SHADER, VERTEX)[0]
         self.black = self._texture(1, 1, bytes(4))
+        self._fade_prog = None              # Previewer.fade's program, made on first use
         self.test_input = [self._test_pattern(256, 256, 0), self._test_pattern(256, 256, 1)]
 
     def _shader(self, kind, src):
@@ -497,6 +498,34 @@ class Previewer:
         gl.glClear(gl.GL_COLOR_BUFFER_BIT)
         gl.glBindFramebuffer(gl.GL_FRAMEBUFFER, 0)
 
+    _FADE_FS = """#version 410 core
+out vec4 glim_FragColor;
+uniform float glim_Fade;
+void main() { glim_FragColor = vec4(0.0, 0.0, 0.0, glim_Fade); }
+"""
+
+    def fade(self, level):
+        """Blackout: draw black over the frame just rendered, `level` 0 (none) to
+        1 (all black), eased at both ends, as Whorld's blackout (WHEngine
+        drawBlackout: black over the picture, so a transparent frame turns opaque
+        black too). Only the output texture: feedback buffers are untouched."""
+        if level <= 0:
+            return
+        gl, ctx = self.gl, self.ctx
+        if ctx._fade_prog is None:
+            ctx._fade_prog = ctx.program(self._FADE_FS)[0]
+        a = level * level * (3 - 2 * level)
+        gl.glBindFramebuffer(gl.GL_FRAMEBUFFER, self.out_fbo)
+        gl.glViewport(0, 0, self.width, self.height)
+        gl.glUseProgram(ctx._fade_prog)
+        _u(gl, ctx._fade_prog, "glim_Fade", 1, (min(a, 1.0),))
+        gl.glEnable(gl.GL_BLEND)
+        gl.glBlendFuncSeparate(gl.GL_SRC_ALPHA, gl.GL_ONE_MINUS_SRC_ALPHA, gl.GL_ONE, gl.GL_ONE_MINUS_SRC_ALPHA)
+        gl.glDrawArrays(gl.GL_TRIANGLE_STRIP, 0, 4)
+        gl.glDisable(gl.GL_BLEND)
+        gl.glUseProgram(0)
+        gl.glBindFramebuffer(gl.GL_FRAMEBUFFER, 0)
+
     def read(self):
         gl = self.gl
         gl.glBindFramebuffer(gl.GL_FRAMEBUFFER, self.out_fbo)
@@ -760,7 +789,8 @@ class OutputView:
         self.keys = []                             # playlist keys pressed: (name, shift, cmd, opt)
         self._PLAYLIST_KEYS = {glfw.KEY_DOWN: "down", glfw.KEY_UP: "up", glfw.KEY_RIGHT: "right",
                                glfw.KEY_LEFT: "left", glfw.KEY_ENTER: "return",
-                               glfw.KEY_KP_ENTER: "return", glfw.KEY_TAB: "tab", glfw.KEY_SLASH: "slash"}
+                               glfw.KEY_KP_ENTER: "return", glfw.KEY_TAB: "tab", glfw.KEY_SLASH: "slash",
+                               glfw.KEY_SPACE: "space", glfw.KEY_B: "b"}
         self._toggle = self._escape = False
         self._last_click = None
         glfw.set_key_callback(self.win, self._key)
@@ -863,15 +893,20 @@ class OutputView:
     # ── Input ──
     def _key(self, win, key, scancode, action, mods):
         glfw = self.glfw
+        mod = glfw.MOD_SUPER if sys.platform == "darwin" else glfw.MOD_CONTROL
+        if action == glfw.REPEAT and key == glfw.KEY_SPACE:
+            action = glfw.PRESS if mods & glfw.MOD_ALT or (sys.platform == "win32" and mods & mod) else action
         if action != glfw.PRESS:
             return
-        mod = glfw.MOD_SUPER if sys.platform == "darwin" else glfw.MOD_CONTROL
         if key == glfw.KEY_ESCAPE:
             self._escape = True
         elif key == glfw.KEY_F and mods & mod:
             self._toggle = True
+        elif key == glfw.KEY_SPACE and (mods & glfw.MOD_ALT or (sys.platform == "win32" and mods & mod)):
+            self.keys.append(("space", bool(mods & glfw.MOD_SHIFT), bool(mods & mod),
+                              bool(mods & glfw.MOD_ALT)))     # Step: repeats while held
         elif key in self._PLAYLIST_KEYS:
-            # The playlist keys (EditorPanel.key_action), as over Whorld's picture
+            # The picture's keys (EditorPanel.key_action), as over Whorld's picture
             self.keys.append((self._PLAYLIST_KEYS[key], bool(mods & glfw.MOD_SHIFT),
                               bool(mods & mod), bool(mods & glfw.MOD_ALT)))
 

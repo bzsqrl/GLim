@@ -14,7 +14,7 @@ Addresses (all under /glim). Switches take 1 / 0 (no argument: toggle);
 buttons act on a message with no argument or with a value of 1 (not on the 0 a
 button sends when released):
 
-  /play  /auto  /output  /fullscreen  /spout  /ndi  /ndi/720p   switches
+  /play  /auto  /output  /fullscreen  /spout  /ndi  /ndi/720p  /blackout   switches
   /restart  /prev  /next  /auto/seconds/up  /auto/seconds/down   buttons
   /go  /cue/next  /cue/prev   buttons: Go plays the cued shader (as Return);
                            the cue moves (as → / ←); like Whorld's /w/cue/...
@@ -51,7 +51,7 @@ CLIENT_TIMEOUT_S = 30.0
 ECHO_HOLD_S = 0.3           # don't send an address back to the client that's moving it
 AUTO_STEPS = (1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 45, 60, 90, 120, 180, 240, 300)
 
-SWITCHES = ("/play", "/auto", "/output", "/fullscreen", "/spout", "/ndi", "/ndi/720p")
+SWITCHES = ("/play", "/auto", "/output", "/fullscreen", "/spout", "/ndi", "/ndi/720p", "/blackout")
 
 
 def settings():
@@ -252,7 +252,8 @@ class OscRemote:
              "/fullscreen": ed.set_fullscreen,
              "/spout": lambda on: ed.set_sending("spout", on),
              "/ndi": lambda on: ed.set_sending("ndi", on),
-             "/ndi/720p": lambda on: ed.set_ndi_size("720p" if on else "1080p")}[tail](on)
+             "/ndi/720p": lambda on: ed.set_ndi_size("720p" if on else "1080p"),
+             "/blackout": ed.set_blackout}[tail](on)
         elif tail in ("/restart", "/prev", "/next", "/go", "/cue/next", "/cue/prev"):
             if pressed:
                 {"/restart": ed.restart, "/prev": lambda: ed.step_queue(-1),
@@ -282,7 +283,7 @@ class OscRemote:
         s = self.editor.remote_state()
         return {"/play": s["playing"], "/auto": s["auto"], "/output": s["output"],
                 "/fullscreen": s["fullscreen"], "/spout": s["spout"], "/ndi": s["ndi"],
-                "/ndi/720p": s["ndi_size"] == "720p"}
+                "/ndi/720p": s["ndi_size"] == "720p", "/blackout": s["blackout"]}
 
     def state(self):
         """Every feedback address and its current value."""

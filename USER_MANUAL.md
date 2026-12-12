@@ -169,7 +169,8 @@ Open a shader with **+** (or paste one) and click **Analyze** (or press Ctrl+Ent
   - The same with a modifier works anywhere in GLim's window, except while you type in the code box or a text field or the queue list has the focus (Windows: Ctrl for ⌘, Alt for ⌥): **⌘↓** / **⌘↑** play the next / previous; **⌥↓** / **⌥↑** move the cue (with **Shift**, ten); **⇧⌥⌘↓** / **⇧⌥⌘↑** cue the last / first; **Return** is Go; **⌘/** plays a random shader and **⌥/** cues one. Single steps go round the ends of the queue; steps of ten stop at them. Each key acts once a press: holding it doesn't repeat.
   - **Slideshow:** **Auto** (next to the ↑ / ↓ buttons) steps to the next queue shader every few seconds; type the time in the box beside it (seconds, minimum 1, Enter to apply; default 10). After the last shader it loops back to the first. The button is highlighted while on, and the label counts down ("next in 4s"). Pausing the preview (⏸) holds the countdown; playing a shader yourself restarts it. It keeps running in fullscreen and with the output window open, so it works as an unattended playlist on a second monitor. Press **Auto** again to stop.
   - Fullscreen and the output window always show the shader loaded in the Studio tab, so loading another shader (from the queue, **+**, or a drop) switches them too, and recompiling after a settings change updates them live. If the loaded shader doesn't compile, they keep showing the last one that did.
-  - Play/pause with ⏸; restart time and feedback buffers with ⟲.
+  - Play/pause with ⏸; restart time and feedback buffers with ⟲. As in Whorld, **⇧Space** pauses and plays anywhere (in a text field it types a space), and plain **Space** does with the pointer over the preview, in the output window or fullscreen. While paused, **⌥Space** (Windows: **Ctrl+Space**) steps one frame, and repeats while you hold it.
+  - **Blackout:** the eye at the left of ⏸, or **⌘B** (Windows: **Ctrl+B**) anywhere, fades to black over a second, and again brings the picture back. The eye turns red while it's faded out. It's black everywhere GLim shows the shader: the output window, fullscreen, Spout / Syphon, NDI and the preview here. The shader keeps running underneath, so it comes back where it would have been. GLim always starts with the picture showing.
   - For effects, preview over the test pattern, or choose **Load image…** to use your own picture.
 - **Channels.** For Shadertoy shaders, pick what each `iChannel` reads: the clip (`input`), `noise`, `audio`, `none`, or an image file. The **filter** and **wrap** menus next to it set how the channel is sampled (see *Sampler settings* below).
 - **Parameters.** For each control you can:
@@ -329,7 +330,7 @@ GLim's Studio tab can be controlled from a phone, a tablet or another computer o
 
 **Settings → Input** (macOS: **GLim → Settings…**, ⌘,; on both, **Settings** at the right of the Log heading) has the **OSC remote control** switch and the two ports: **receive**, where GLim listens, and **send**, where it replies. Changes apply at once. The line under the switch says whether GLim is listening and which devices it's sending to, or why it isn't running. Up to 0.9.0-beta.5 GLim used ports 8000 and 8001; it moved so that GLim and Whorld (which uses 8000 and 8001) can run at the same time. If you set up TouchOSC for an earlier GLim, change its connection's ports to 8010 and 8011, or set GLim's back to 8000 and 8001 here. The first time, Windows Firewall asks whether GLim may use the network: allow it on private networks, or other devices can't reach it. macOS asks for Local Network access.
 
-It controls what's under the preview: play / pause, restart, the previous / next shader, the cue and Go, the slideshow (**Auto** and its time), the output window and fullscreen, Spout (Syphon on macOS), NDI and its size, and the loaded shader's parameters. Not the queue, **Build FFGL**, **Export ISF** or **Analyze**.
+It controls what's under the preview: Blackout, play / pause, restart, the previous / next shader, the cue and Go, the slideshow (**Auto** and its time), the output window and fullscreen, Spout (Syphon on macOS), NDI and its size, and the loaded shader's parameters. Not the queue, **Build FFGL**, **Export ISF** or **Analyze**.
 
 You need [TouchOSC](https://hexler.net/touchosc) (by hexler, for Windows, macOS, iOS and Android). **TouchOSC layouts** are in the `touchosc` folder:
 
@@ -353,6 +354,7 @@ The layout follows GLim: the switches light up as things are turned on (from the
 | Address | Argument | What it does |
 | :-- | :-- | :-- |
 | `/glim/play` | 1 / 0 | Play / pause |
+| `/glim/blackout` | 1 / 0 | Blackout on / off (fades to black over a second, as the eye) |
 | `/glim/restart` | | Restart the shader |
 | `/glim/prev`, `/glim/next` | | Previous / next shader in the queue (as ↑ / ↓) |
 | `/glim/cue/prev`, `/glim/cue/next` | | Move the cue to the previous / next shader (as ← / →) |
