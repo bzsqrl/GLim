@@ -42,6 +42,7 @@ BG = rgb("#0f1217")
 PANEL = rgb("#171b22")
 GREY = rgb("#3a4453")
 ACCENT = rgb("#5b5bd6")
+RED = rgb("#ef4444")        # Blackout, as the eye in GLim while it's on
 TEXT = rgb("#e6e9ef")
 DIM = rgb("#8b95a5")
 
@@ -140,12 +141,12 @@ class Layout:
     def caption(self, name, frame, text, size=15):
         return self.label(name, frame, text, size=size, color=DIM, align="LEFT")
 
-    def switch(self, name, frame, text, address, size=20, feed=None):
+    def switch(self, name, frame, text, address, size=20, feed=None, color=ACCENT):
         """A toggle button: sends 1 / 0, and shows GLim's state on the same address."""
         btn = node("BUTTON", [
             prop("s", "name", self._name(name)),
             prop("r", "frame", frame),
-            prop("c", "color", ACCENT),
+            prop("c", "color", color),
             prop("i", "buttonType", 1),
         ], [value("x", 0)], [osc(P + address, [partial("VALUE", "FLOAT", "x")], receive=True)])
         return btn + self.label(name + "_lbl", frame, text, size=size, feed=feed)
@@ -345,7 +346,9 @@ def desktop():
     c += [lay.switch("spout", spout, "Spout", "/spout", feed="/spout/name"),
           lay.switch("ndi", ndi, "NDI", "/ndi"),
           lay.switch("ndi720", small, "NDI 720p", "/ndi/720p")]
-    c.append(lay.label("hint", (x0, 640, x1 - x0, 60),
+    # Blackout: on its own, full width, apart from the other buttons (easy to hit by accident)
+    c.append(lay.switch("blackout", (x0, 632, x1 - x0, 80), "BLACKOUT", "/blackout", size=22, color=RED))
+    c.append(lay.label("hint", (x0, 724, x1 - x0, 60),
                        f"TouchOSC: any connection, send port {R.PORT}, receive port {R.FEEDBACK_PORT}",
                        size=13, color=DIM, align="LEFT"))
 
@@ -417,6 +420,8 @@ def phone():
     c += [lay.switch("spout", spout, "Spout", "/spout", size=22, feed="/spout/name"),
           lay.switch("ndi", ndi, "NDI", "/ndi", size=22),
           lay.switch("ndi720", small, "NDI\n720p", "/ndi/720p", size=22)]
+    # Blackout: on its own, full width, apart from the other buttons
+    c.append(lay.switch("blackout", (x0, 846, x1 - x0, 120), "BLACKOUT", "/blackout", size=26, color=RED))
     pages = [page("CONTROL", c)]
 
     per_page = 8
