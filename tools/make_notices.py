@@ -156,15 +156,17 @@ def python_and_tcl():
             break
     else:
         raise SystemExit("make_notices: Python's LICENSE.txt not found")
-    # Tcl/Tk's own terms, where its installation has them (Homebrew's does;
-    # python.org's Windows build has them only inside its LICENSE.txt, above).
-    # Homebrew's Tcl/Tk 9 keeps Tcl's at the top of its prefix and Tk's in
-    # lib/tk9.x/demos.
+    # Tcl/Tk's own terms, where its installation has them (python.org's Windows
+    # build has them only inside its LICENSE.txt, above). python.org's macOS
+    # build keeps them in its Tcl and Tk frameworks' Resources; Homebrew's Tcl/Tk 9
+    # at the top of its prefix and in lib/tk9.x/demos.
     tcl_lib = tkinter.Tcl().eval("info library")
     lib = os.path.dirname(tcl_lib)
     terms = []
+    frameworks = sorted(glob.glob(os.path.join(sys.base_prefix, "Frameworks", "T*.framework",
+                                               "Versions", "*", "Resources")))
     for d in ([tcl_lib, os.path.dirname(lib)] + sorted(glob.glob(os.path.join(lib, "tk*")))
-              + sorted(glob.glob(os.path.join(lib, "tk*", "demos")))):
+              + sorted(glob.glob(os.path.join(lib, "tk*", "demos"))) + frameworks):
         p = os.path.join(d, "license.terms")
         if os.path.isfile(p) and read(p) not in terms:
             terms.append(read(p))

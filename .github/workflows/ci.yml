@@ -13,20 +13,25 @@ on:
 
 jobs:
   macos:
-    # Homebrew's Python 3.12 and Tk 9, as the release is built with
+    # The python.org Python (universal2, Tk 9), as the release is built with
     runs-on: macos-15
     env:
       GLIM_SOFTWARE_GL: 1           # no GPU: Apple's software renderer (glim/validate.py)
-      HOMEBREW_NO_AUTO_UPDATE: 1
-      HOMEBREW_NO_INSTALL_CLEANUP: 1
     steps:
       - uses: actions/checkout@v5
       - name: Python
+        # The same installer as on the build Mac; setup_mac_venv.sh makes the
+        # universal venv, build_tkdnd_mac.sh the drag-and-drop library
         run: |
-          brew install python@3.12 python-tk@3.12
-          "$(brew --prefix python@3.12)/bin/python3.12" -m venv venv
-          venv/bin/python -m pip install --quiet --upgrade pip
-          venv/bin/python -m pip install --quiet -r requirements.txt
+          v=3.15.3
+          curl -sSfL -o python.pkg "https://www.python.org/ftp/python/$v/python-$v-macos11.pkg"
+          echo "b3a4851cd0153c630116a22fd61ecf1821778960b518ac1a3c88e3e309c03b39  python.pkg" | shasum -a 256 -c -s
+          sudo installer -pkg python.pkg -target / > /dev/null
+          sh setup_mac_venv.sh
+          sh build_tkdnd_mac.sh
+      - name: Rosetta
+        # to run the app's Intel code in the self-test
+        run: softwareupdate --install-rosetta --agree-to-license > /dev/null
       - name: Corpus
         run: venv/bin/python tests/run_corpus.py --isf --expect OK=38,STATIC=2 --expect-isf OK=27,n/a=13
       - name: Fixtures
@@ -36,8 +41,10 @@ jobs:
       - name: Packaged app
         # ad hoc signed; the release script signs with the Developer ID
         run: venv/bin/python compile.py
-      - name: Self-test
-        run: sh tools/selftest.sh dist/GLim.app
+      - name: Self-test (Apple silicon)
+        run: sh tools/selftest.sh dist/GLim.app arm64
+      - name: Self-test (Intel, under Rosetta)
+        run: sh tools/selftest.sh dist/GLim.app x86_64
       - name: Keep the test output
         if: failure()
         uses: actions/upload-artifact@v4

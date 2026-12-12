@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- GLim.app's entitlements under the hardened runtime (compile.py, GLim.spec).
+     allow-unsigned-executable-memory: on Intel, libffi makes the trampolines for
+     Python's calls into C (PyObjC, ctypes callbacks such as GLFW's) in writable
+     executable memory; without it the Intel app hangs at startup. Apple silicon
+     doesn't need it. -->
+<plist version="1.0">
+<dict>
+	<key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+	<true/>
+</dict>
+</plist>

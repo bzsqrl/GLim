@@ -1,8 +1,8 @@
 # The versions GLim was last built and tested with (0.9.0-beta.4, on macOS).
 # The Windows build (Python 3.10) leaves a few unpinned until it's next made.
 # Raise them on purpose, then test (tests/run_corpus.py, the self-test, the
-# app) before a release. What these pull in (numpy, darkdetect, pyobjc, ...)
-# is left to pip.
+# app) before a release. On macOS, setup_mac_venv.sh installs these for both
+# Apple silicon and Intel, so what they pull in is pinned here too.
 customtkinter==6.0.0    # src/ctk_fixes.py patches its internals: check them when raising it
 pillow==13.0.0; sys_platform == "darwin"
 pillow; sys_platform == "win32"             # Windows builds use Python 3.10; Pillow 13 needs 3.11
@@ -13,6 +13,14 @@ SpoutGL; sys_platform == "win32"            # pin it at the next Windows build
 syphon-python[opengl]==0.2.0; sys_platform == "darwin"
 cyndilib==0.1.3
 python-osc==1.10.2
+# What the packages above pull in on macOS, pinned too (setup_mac_venv.sh
+# installs nothing that isn't listed)
+numpy==2.5.5; sys_platform == "darwin"          # cyndilib
+pugixml-cython==0.1.2; sys_platform == "darwin" # cyndilib
+pyobjc-core==12.2.2; sys_platform == "darwin"   # syphon-python
+pyobjc-framework-Cocoa==12.2.2; sys_platform == "darwin"
+pyobjc-framework-Metal==12.2.2; sys_platform == "darwin"
+darkdetect==0.8.0; sys_platform == "darwin"     # customtkinter
 certifi==2026.11.20     # update checks: trusted certificates for HTTPS
 markdown==3.11.2; sys_platform == "darwin"  # tools/build_manual.py only (not part of the app)
 markdown; sys_platform == "win32"           # 3.11 needs Python 3.11
