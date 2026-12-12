@@ -46,7 +46,7 @@ Desktop app (Windows + macOS) that plays GLSL shaders live (ISF, Shadertoy, GLSL
 The user's settings are in `~/Library/Application Support/GLim` (`prefs.json`, `GLim.log`). For tests that would write there, run from a small script that points `glim.prefs._path` (and `error_log.path`) at a scratch folder before importing `main_gui`, then drives the window with `after()` calls. Remove scratch files afterwards.
 
 ## How the user likes to work
-- Claude builds and checks a change; the user tests; commit only when asked, then push. Commit specific files, small commits, ending with the `Co-Authored-By` line.
+- Claude builds and checks a change, then rebuilds the packaged app over the copy in `dist/` (`venv/bin/python compile.py`, then `sh tools/selftest.sh dist/GLim.app`) so the user can test it; the user tests; commit only when asked, then push. Commit specific files, small commits, ending with the `Co-Authored-By` line.
 - Explain what the user will notice, in plain words. Ask, with a recommendation, when there are real choices, and before adding a dependency.
 - No personal information in the repository: no names beyond the copyright line, no home paths, e-mail addresses or signing team identifiers.
 - A task isn't done until it's checked: tests, the self-test, and for UI changes running the app and looking at it (describe what was checked).
