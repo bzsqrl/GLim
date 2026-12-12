@@ -1,4 +1,4 @@
-# The versions GLim was last built and tested with (0.9.0-beta.4, on macOS).
+# The versions GLim was last built and tested with (0.9.0-beta.5, on macOS).
 # The Windows build (Python 3.10) leaves a few unpinned until it's next made.
 # Raise them on purpose, then test (tests/run_corpus.py, the self-test, the
 # app) before a release. On macOS, setup_mac_venv.sh installs these for both
