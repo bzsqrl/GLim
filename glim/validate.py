@@ -128,30 +128,33 @@ class _Context:
 def _cgl_software_context():
     """CI on macOS (GLIM_SOFTWARE_GL=1): GitHub's macOS machines have no GPU, and
     GLFW only accepts hardware-accelerated pixel formats there, so make an
-    OpenGL 4.1 core context on Apple's software renderer through CGL instead.
-    It has no window: enough for validating, rendering and sending, not for
-    the output window. None if that fails too."""
-    cgl = ctypes.CDLL("/System/Library/Frameworks/OpenGL.framework/OpenGL")
-    attrs = (ctypes.c_int * 9)(99, 0x4100,           # kCGLPFAOpenGLProfile: 4.1 core
-                               70, 0x00020400,       # kCGLPFARendererID: Apple Software Renderer
-                               8, 24, 11, 8, 0)      # kCGLPFAColorSize, kCGLPFAAlphaSize
-    pix, n, ctx = ctypes.c_void_p(), ctypes.c_int(), ctypes.c_void_p()
-    if cgl.CGLChoosePixelFormat(attrs, ctypes.byref(pix), ctypes.byref(n)) or not pix.value:
+    OpenGL 4.1 core context on Apple's software renderer instead: an
+    NSOpenGLContext, which Syphon needs. It has no window: enough for
+    validating, rendering and sending, not for the output window. None if that
+    fails too."""
+    try:
+        from AppKit import NSOpenGLContext, NSOpenGLPixelFormat
+    except ImportError:
         return None
-    err = cgl.CGLCreateContext(pix, None, ctypes.byref(ctx))
-    cgl.CGLDestroyPixelFormat(pix)
-    return ctx if not err and ctx.value else None
+    pf = NSOpenGLPixelFormat.alloc().initWithAttributes_([
+        99, 0x4100,              # NSOpenGLPFAOpenGLProfile: 4.1 core
+        70, 0x00020400,          # NSOpenGLPFARendererID: Apple Software Renderer
+        8, 24, 11, 8, 0])        # NSOpenGLPFAColorSize, NSOpenGLPFAAlphaSize
+    if pf is None:
+        return None
+    return NSOpenGLContext.alloc().initWithFormat_shareContext_(pf, None)
 
 
 def _make_current(ctx):
     """Make the shared context current on this thread (None: release it)."""
     import glfw
     if ctx is not None and ctx.cgl:
-        ctypes.CDLL("/System/Library/Frameworks/OpenGL.framework/OpenGL").CGLSetCurrentContext(ctx.cgl)
+        ctx.cgl.makeCurrentContext()
     elif ctx is not None:
         glfw.make_context_current(ctx.win)
     elif _ctx is not None and _ctx.cgl:
-        ctypes.CDLL("/System/Library/Frameworks/OpenGL.framework/OpenGL").CGLSetCurrentContext(None)
+        from AppKit import NSOpenGLContext
+        NSOpenGLContext.clearCurrentContext()
     else:
         glfw.make_context_current(None)
 
