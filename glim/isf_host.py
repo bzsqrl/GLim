@@ -201,4 +201,9 @@ def origin_independent(isf_text, tolerance=3):
         return all(abs(x - y) < tolerance for cp, cq in zip(grid(p), grid(q)) for x, y in zip(cp, cq))
     if not same(a, render_isf(isf_text, False, w, h)):
         return None
-    return same(a, render_isf(isf_text, True, w, h))
+    if same(a, render_isf(isf_text, True, w, h)):
+        return True
+    # Confirm a difference with fresh renders of both: Apple's software renderer
+    # (CI on macOS) occasionally draws a newly compiled shader slightly
+    # differently at first, enough to tip a chaotic shader past the tolerance.
+    return same(render_isf(isf_text, False, w, h), render_isf(isf_text, True, w, h))

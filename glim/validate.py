@@ -2,6 +2,7 @@
 render test frames, mirroring the FFGL runtime (passes, buffers, inputs)."""
 import ctypes
 import math
+import os
 import re
 import struct
 import sys
@@ -47,9 +48,12 @@ class _Context:
         glfw.window_hint(glfw.OPENGL_PROFILE, glfw.OPENGL_CORE_PROFILE)
         glfw.window_hint(glfw.OPENGL_FORWARD_COMPAT, True)
         self.win = glfw.create_window(64, 64, "glim-validate", None, None)
-        if not self.win:
+        self.cgl = None
+        if not self.win and sys.platform == "darwin" and os.environ.get("GLIM_SOFTWARE_GL"):
+            self.cgl = _cgl_software_context()
+        if not self.win and not self.cgl:
             raise ValidatorUnavailable("Could not create an OpenGL 4.1 core context")
-        glfw.make_context_current(self.win)
+        _make_current(self)
         self.gl = gl
         self.renderer = gl.glGetString(gl.GL_RENDERER).decode() + " / " + gl.glGetString(gl.GL_VERSION).decode()
         # Fullscreen quad
@@ -121,6 +125,37 @@ class _Context:
         return prog, [], log
 
 
+def _cgl_software_context():
+    """CI on macOS (GLIM_SOFTWARE_GL=1): GitHub's macOS machines have no GPU, and
+    GLFW only accepts hardware-accelerated pixel formats there, so make an
+    OpenGL 4.1 core context on Apple's software renderer through CGL instead.
+    It has no window: enough for validating, rendering and sending, not for
+    the output window. None if that fails too."""
+    cgl = ctypes.CDLL("/System/Library/Frameworks/OpenGL.framework/OpenGL")
+    attrs = (ctypes.c_int * 9)(99, 0x4100,           # kCGLPFAOpenGLProfile: 4.1 core
+                               70, 0x00020400,       # kCGLPFARendererID: Apple Software Renderer
+                               8, 24, 11, 8, 0)      # kCGLPFAColorSize, kCGLPFAAlphaSize
+    pix, n, ctx = ctypes.c_void_p(), ctypes.c_int(), ctypes.c_void_p()
+    if cgl.CGLChoosePixelFormat(attrs, ctypes.byref(pix), ctypes.byref(n)) or not pix.value:
+        return None
+    err = cgl.CGLCreateContext(pix, None, ctypes.byref(ctx))
+    cgl.CGLDestroyPixelFormat(pix)
+    return ctx if not err and ctx.value else None
+
+
+def _make_current(ctx):
+    """Make the shared context current on this thread (None: release it)."""
+    import glfw
+    if ctx is not None and ctx.cgl:
+        ctypes.CDLL("/System/Library/Frameworks/OpenGL.framework/OpenGL").CGLSetCurrentContext(ctx.cgl)
+    elif ctx is not None:
+        glfw.make_context_current(ctx.win)
+    elif _ctx is not None and _ctx.cgl:
+        ctypes.CDLL("/System/Library/Frameworks/OpenGL.framework/OpenGL").CGLSetCurrentContext(None)
+    else:
+        glfw.make_context_current(None)
+
+
 def context():
     """The shared validation context, made current on the calling thread.
     Callers that issue GL calls should hold gpu() for the duration."""
@@ -128,8 +163,7 @@ def context():
     with _lock:
         if _ctx is None:
             _ctx = _Context()
-        import glfw
-        glfw.make_context_current(_ctx.win)
+        _make_current(_ctx)
         return _ctx
 
 
@@ -158,8 +192,7 @@ def gpu():
         try:
             yield ctx
         finally:
-            import glfw
-            glfw.make_context_current(None)
+            _make_current(None)
     finally:
         _lock.release()
 

@@ -16,6 +16,7 @@ jobs:
     # Homebrew's Python 3.12 and Tk 9, as the release is built with
     runs-on: macos-15
     env:
+      GLIM_SOFTWARE_GL: 1           # no GPU: Apple's software renderer (glim/validate.py)
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
     steps:

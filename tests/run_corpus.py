@@ -48,6 +48,10 @@ def main():
                    if os.path.isfile(f) and args.filter in os.path.basename(f)
                    and not f.endswith((".vs", ".md")))
     print("GPU:", V.context().renderer)
+    # Static means the same picture at both times: exactly, except on Apple's
+    # software renderer (CI on macOS), whose results vary by about 0.002 (of 255)
+    # from run to run; real changes there are far larger (cc0_alienSkin: 0.17).
+    still = 0.01 if V.context().cgl else 0.0
     rows = []
     t0 = time.time()
     for path in files:
@@ -73,7 +77,7 @@ def main():
                 a, b = r["frames"][0], r["frames"][-1]
                 if b["max"] < 3 and a["max"] < 3:
                     row["status"] = "BLACK"
-                elif a["mean"] == b["mean"]:
+                elif max(abs(x - y) for x, y in zip(a["mean"], b["mean"])) <= still:
                     row["status"] = "STATIC"
                 else:
                     row["status"] = "OK"

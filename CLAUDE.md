@@ -16,7 +16,8 @@ Desktop app (Windows + macOS) that plays GLSL shaders live (ISF, Shadertoy, GLSL
 - Run from source: `venv/bin/python src/main_gui.py` (Windows: `venv\Scripts\python src\main_gui.py`). The macOS venv uses Homebrew's `python@3.12` with `python-tk@3.12` (Tk 9): keep it installed. Windows uses Python 3.10.
 - `requirements.txt` pins what the last release was built and tested with. Raise versions on purpose and test before releasing.
 - Tests: `venv/bin/python tests/run_corpus.py --isf` (corpus: OK=38 STATIC=2), `--dir tests/fixtures --isf` (OK=6 STATIC=6), `--dir original-shaders --isf` (OK=18). They render on this computer's GPU.
-- Self-test of a build: `GLim.app/Contents/MacOS/GLim --selftest <shader> <dir>` writes `selftest.log`: conversion, plugin build, Syphon/Spout, NDI, OSC, and the update check's HTTPS fetch. It always exits 0: read the log.
+- `--expect` / `--expect-isf` make a suite exit 1 unless its counts are exactly those. CI (`.github/workflows/ci.yml`) runs all three that way on every push and pull request to main: on Windows with Mesa's software OpenGL, on macOS with Apple's software renderer (`GLIM_SOFTWARE_GL=1`: GitHub's Macs have no GPU and GLFW won't make a context there, so `glim/validate.py` makes a windowless CGL one), plus the packaged app and `tools/selftest.sh` on macOS. Change the counts here and in the workflow together. The software renderer varies by about 0.002 (of 255) between runs, so STATIC allows 0.01 there only.
+- Self-test of a build: `sh tools/selftest.sh dist/GLim.app` runs `GLim --selftest` (conversion, plugin build, Syphon/Spout, NDI, OSC, and the update check's HTTPS fetch) and checks its log, since the self-test always exits 0.
 - Packaged app: `venv/bin/python compile.py` (ad hoc signed on macOS) or `venv\Scripts\python compile.py` (Windows, `dist\GLim.exe`).
 
 ## Releases
