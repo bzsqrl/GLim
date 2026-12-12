@@ -5,7 +5,7 @@
 # Apple silicon and Intel, so what they pull in is pinned here too.
 customtkinter==6.0.0    # src/ctk_fixes.py patches its internals: check them when raising it
 pillow==13.0.0; sys_platform == "darwin"
-pillow==12.3.0; sys_platform == "win32"     # Windows builds use Python 3.10; Pillow 13 needs 3.11
+pillow==13.0.0; sys_platform == "win32"     # Windows builds use Python 3.10; Pillow 13 needs 3.11
 tkinterdnd2==0.7.0
 PyOpenGL==3.1.10
 glfw==2.11.0
