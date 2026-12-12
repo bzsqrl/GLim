@@ -84,13 +84,13 @@ This makes `dist\GLim.exe`, a one-file windowed exe that isn't code-signed. Next
 
 ## 7. Self-test the exe
 
-The self-test always exits 0, so check its log. The exe is windowed, so use `Start-Process -Wait` or it returns at once:
+The self-test always exits 0, so check its log. The exe is windowed, so wait for it, or PowerShell returns at once. Wait for the GLim process itself, not with `Start-Process -Wait`: that waits for every process GLim started too. The plugin build leaves the Visual C++ tools' `vctip.exe` running for a long time, and `-Wait` hangs until it exits:
 
 ```powershell
 $check = Join-Path $env:TEMP "glim-selftest"
 Remove-Item -Recurse -Force $check -ErrorAction SilentlyContinue
 $shader = (Get-ChildItem original-shaders\*.fs | Select-Object -First 1).FullName
-Start-Process -Wait dist\GLim.exe -ArgumentList "--selftest", "`"$shader`"", "`"$check`""
+(Start-Process -PassThru dist\GLim.exe -ArgumentList "--selftest", "`"$shader`"", "`"$check`"").WaitForExit()
 Get-Content "$check\selftest.log"
 ```
 
