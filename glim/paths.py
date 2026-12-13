@@ -66,5 +66,5 @@ def default_output_dir():
     # A packaged Mac app can't write inside GLim.app (that breaks its
     # signature, and /Applications is read-only), so use Documents instead.
     if getattr(sys, "frozen", False) and sys.platform == "darwin":
-        return os.path.join(os.path.expanduser("~/Documents"), "GLim", "output")
+        return os.path.join(documents_dir(), "GLim", "Exports")      # glim/folders.py
     return os.path.join(app_dir(), "output")

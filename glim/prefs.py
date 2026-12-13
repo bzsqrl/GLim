@@ -1,6 +1,7 @@
 """GLim's own settings, kept between sessions in prefs.json in the user's
 config folder (paths.config_dir()): for now, the folders last chosen for
-built plugins, ISF exports and saved shader code.
+built plugins, ISF exports and saved shader code, and the folder of
+shaders loaded at launch ("shaders", glim/folders.py).
 
 {
   "folders": {"build": "C:/Users/me/Documents/Resolume Arena/Extra Effects",
@@ -54,3 +55,14 @@ def set_folder(kind, path):
         save(data)
     except OSError as e:            # remembering is a convenience; never block a build
         print(f"GLim: couldn't save {FILE} ({e})")
+
+
+def forget_folder(kind):
+    data = load()
+    folders = data.get("folders")
+    if isinstance(folders, dict) and kind in folders:
+        del folders[kind]
+        try:
+            save(data)
+        except OSError as e:
+            print(f"GLim: couldn't save {FILE} ({e})")

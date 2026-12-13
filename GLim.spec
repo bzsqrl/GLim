@@ -58,6 +58,7 @@ a = Analysis(
     datas=collect_data_files('customtkinter') + collect_data_files('tkinterdnd2') + [
         ('templates', 'templates'),
         ('assets/icon', 'assets/icon'),          # window icons (paths.icon_dir)
+        ('original-shaders', 'original-shaders'),   # copied to Documents > GLim > Shaders (glim/folders.py)
     ] + platform_datas + ndi_datas + ffgl_sdk,
     hiddenimports=['glim', 'glfw', 'OpenGL.GL'] + platform_imports + ndi_imports,
     hookspath=[],

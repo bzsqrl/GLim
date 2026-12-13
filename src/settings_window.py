@@ -1,14 +1,17 @@
 """GLim's Settings window: GLim > Settings… (⌘,) on macOS, and Settings at the
 right of the Log heading. Tabs follow Whorld's Settings, so the two apps keep
-the same things in the same places: General (update checks) and Input (OSC
+the same things in the same places: General (the shader folder loaded at
+launch, update checks) and Input (OSC
 remote control; Whorld keeps its OSC there too). Changes apply at once; there's
 no OK button."""
+import os
 import tkinter as tk
 
 import customtkinter as ctk
 
 import osc_remote
 import theme as T
+from glim import folders as fffolders
 from glim import updates as ffupdates
 
 TABS = ("General", "Input")
@@ -101,7 +104,23 @@ class SettingsWindow(ctk.CTkToplevel):
     # ── General ──────────────────────────────────────────────────────────────
 
     def _build_general(self, page):
-        self._section(page, "Updates", first=True)
+        self._section(page, "Shaders", first=True)
+        row = ctk.CTkFrame(page, fg_color="transparent")
+        row.pack(fill="x", padx=16, pady=(4, 0))
+        self.lbl_folder = ctk.CTkLabel(row, text="", font=T.mono(12), anchor="w",
+                                       fg_color=T.INSET, corner_radius=6)
+        self.lbl_folder.pack(side="left", fill="x", expand=True, ipadx=8)
+        self.btn_folder_default = ctk.CTkButton(row, text="Default", width=70,
+                                                command=lambda: self._set_folder(None))
+        self.btn_folder_default.pack(side="right", padx=(6, 0))
+        ctk.CTkButton(row, text="Choose…", width=80, command=self._choose_folder).pack(side="right", padx=(6, 0))
+        self._caption(page, "GLim loads every shader in this folder into the Queue when it "
+                            "starts, and plays the first. Adding a folder to the Queue (Add "
+                            "Folder…, or dropping one) makes it this folder too. Default is "
+                            "Documents › GLim › Shaders.")
+        self._show_folder()
+
+        self._section(page, "Updates")
         self.var_updates = tk.BooleanVar(value=ffupdates.auto_enabled())
         ctk.CTkCheckBox(page, text="Check for updates automatically", variable=self.var_updates,
                         command=lambda: ffupdates.set_auto(self.var_updates.get())
@@ -109,6 +128,29 @@ class SettingsWindow(ctk.CTkToplevel):
         self._caption(page, "Once a day, GLim asks GitHub whether a newer version has been "
                             "released. Only GLim's version number is sent.")
         self._end(page)
+
+    def _show_folder(self):
+        chosen = fffolders.chosen_startup_folder()
+        d = fffolders.startup_folder()
+        text = fffolders.display(d)
+        if chosen and os.path.normcase(chosen) != os.path.normcase(d):
+            text = f"{fffolders.display(chosen)} (missing: using the default)"
+        if len(text) > 44:                  # long paths: the middle goes, so the window keeps its width
+            text = text[:16] + "…" + text[-27:]
+        self.lbl_folder.configure(text=text, text_color=T.FG if os.path.isdir(d) else T.RED_TEXT)
+        self.btn_folder_default.configure(state="normal" if chosen else "disabled")
+
+    def _choose_folder(self):
+        d = ctk.filedialog.askdirectory(parent=self, title="Folder of shaders to load at launch",
+                                        initialdir=fffolders.startup_folder())
+        if d:
+            self._set_folder(d)
+        self.lift()
+
+    def _set_folder(self, d):
+        fffolders.set_startup_folder(d)
+        self.app.log(f"GLim will load {fffolders.display(fffolders.startup_folder())} when it starts.")
+        self._show_folder()
 
     # ── Input ────────────────────────────────────────────────────────────────
 

@@ -20,6 +20,7 @@ from glim import __version__                                       # noqa: E402
 from glim import convert as ffconvert                               # noqa: E402
 from glim import settings as ffsettings                             # noqa: E402
 from glim import prefs as ffprefs                                   # noqa: E402
+from glim import folders as fffolders                               # noqa: E402
 from glim import updates as ffupdates                               # noqa: E402
 from editor_panel import EditorPanel, gpu_cache_key, toggle_command    # noqa: E402
 import ctk_fixes                                                       # noqa: E402
@@ -72,7 +73,7 @@ STATUS_BUILDING = ("⟳",  T.AMBER_TEXT)
 STATUS_DONE     = ("✓",  T.GREEN_TEXT)
 STATUS_ERROR    = ("✗",  T.RED_TEXT)
 
-VALID_EXTENSIONS = {".fs", ".txt", ".glsl", ".frag", ".shader"}
+VALID_EXTENSIONS = fffolders.SHADER_EXTENSIONS
 LOG_MAX_LINES = 5000    # older build-log lines are dropped so long batches stay fast
 
 
@@ -196,6 +197,10 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         # Create the GPU validation context now, on the main thread (required on
         # macOS; also makes the first Analyze faster).
         self.after(50, self._init_gpu)
+        # Documents > GLim (Shaders, Exports), made and stocked at the first
+        # launch; then every shader in the startup folder goes into the Queue
+        # and the first plays in Studio (glim/folders.py).
+        self.after(60, self._load_startup_folder)
         # Garbage collection runs on this thread only. Left automatic, it runs on
         # whichever thread is allocating, e.g. the output render thread while it holds
         # the GPU lock. Collected Tk objects (fonts and variables from replaced
@@ -254,8 +259,10 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
                           segmented_button_selected_hover_color=T.TAB_SELECTED,
                           command=self._on_tab_changed)
         self.tabs.grid(row=1, column=0, padx=20, pady=(6, 8), sticky="nsew")
-        self.tabs.add("Queue")
+        # Studio first, and showing at launch: GLim is a live tool first (the user's
+        # request, 2026-12-13); the Queue is where shaders are gathered and built.
         self.tabs.add(STUDIO_TAB)
+        self.tabs.add("Queue")
         self._style_tabs()
         self.tabs.tab("Queue").grid_columnconfigure(0, weight=1)
         self.tabs.tab("Queue").grid_rowconfigure(0, weight=0)  # toolbar
@@ -781,16 +788,38 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
             self._add_paths(list(paths))
 
     def _add_folder_dialog(self):
-        folder = ctk.filedialog.askdirectory(title="Add folder of shader files")
+        folder = ctk.filedialog.askdirectory(title="Add folder of shader files",
+                                             initialdir=fffolders.startup_folder())
         if not folder:
             return
-        paths = []
-        for root, _, files in os.walk(folder):
-            for f in files:
-                if Path(f).suffix.lower() in VALID_EXTENSIONS:
-                    paths.append(os.path.join(root, f))
-        paths.sort()
-        self._add_paths(paths)
+        self._add_paths(fffolders.shader_files(folder))
+        self._remember_startup_folder(folder)
+
+    def _remember_startup_folder(self, folder):
+        """A folder added to the Queue (Add Folder..., or one dropped alone) is
+        the one loaded at the next launch (Settings > General shows it)."""
+        if os.path.normcase(os.path.abspath(folder)) != os.path.normcase(fffolders.startup_folder()):
+            fffolders.set_startup_folder(folder)
+            self.log(f"GLim will load {fffolders.display(os.path.abspath(folder))} when it starts "
+                     "(Settings > General).")
+
+    def _load_startup_folder(self):
+        """At launch: every shader in the startup folder into the Queue, and the
+        first playing in Studio (the output stays closed until opened)."""
+        fffolders.setup(self.log)
+        folder = fffolders.startup_folder()
+        chosen = fffolders.chosen_startup_folder()
+        if chosen and os.path.normcase(chosen) != os.path.normcase(folder):
+            self.log(f"{fffolders.display(chosen)} isn't there any more: loading "
+                     f"{fffolders.display(folder)} instead.")
+        files = fffolders.shader_files(folder) if os.path.isdir(folder) else []
+        if not files:
+            self.log(f"No shaders in {fffolders.display(folder)}: put some there, or add them "
+                     "to the Queue (Add Folder... makes a folder the one loaded at launch).")
+            return
+        self._add_paths(files)
+        self._show_tab(STUDIO_TAB)
+        self._enter_studio(force=True)
 
     def _on_drop(self, event):
         """Handle drag-and-drop onto the queue area."""
@@ -802,13 +831,12 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         all_files = []
         for p in flat:
             if os.path.isdir(p):
-                for root, _, files in os.walk(p):
-                    for f in files:
-                        if Path(f).suffix.lower() in VALID_EXTENSIONS:
-                            all_files.append(os.path.join(root, f))
+                all_files += fffolders.shader_files(p)
             elif os.path.isfile(p):
                 all_files.append(p)
         self._add_paths(all_files)
+        if len(flat) == 1 and os.path.isdir(flat[0]):       # one folder: as Add Folder...
+            self._remember_startup_folder(flat[0])
 
         # If dropping while the Studio tab is active, load the first file into the editor.
         if all_files and self.tabs.get() == STUDIO_TAB:
@@ -1327,7 +1355,8 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         """Where a dialog choosing where to write `kind` ("build", "isf" or
         "save") opens: the folder chosen for it last time (kept in prefs.json),
         else Resolume's Extra Effects folder for plugins, the loaded shader's
-        folder for saved code, or Documents."""
+        folder for saved code, else Documents > GLim > Exports (glim/folders.py),
+        or Documents."""
         d = ffprefs.folder(kind)
         if d:
             return d
@@ -1338,7 +1367,8 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
                 return resolume
         if kind == "save" and self._source_path:
             return os.path.dirname(self._source_path)
-        return docs
+        exports = fffolders.folder(fffolders.EXPORTS)
+        return exports if os.path.isdir(exports) else docs
 
     def _ask_folder(self, kind, title):
         """Ask for the folder to write `kind` into and remember it for next

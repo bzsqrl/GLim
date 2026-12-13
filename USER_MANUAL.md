@@ -6,6 +6,7 @@ GLim comes with 18 shaders you can use however you like. Shaders written by othe
 
 **Play shaders live**
 
+- **Ready to play:** GLim opens in the **Studio** tab playing the first shader of its shader folder (Documents › GLim › Shaders, or a folder you choose), with the rest of the folder lined up in the **Queue**.
 - **Playlists:** drop a folder of shaders on the **Queue** tab, then play through them with **↓** / **↑** (cue the next with **→** and play it with **Return**, as in Whorld), or click **Auto** to play them as a slideshow that changes every few seconds and loops.
 - **Fullscreen and output window:** show the shader fullscreen, or in its own window on a second monitor or a projector, while GLim stays free to use.
 - **Spout / Syphon:** send it to Resolume, MadMapper, OBS, TouchDesigner and other apps on the same computer, at 1920×1080 and about 60 fps, GPU to GPU (Spout on Windows, Syphon on macOS).
@@ -28,7 +29,7 @@ All of these keep running as you switch shaders, so a queue of shaders can drive
 | :-- | :-- |
 | `GLim.exe` (Windows) or `GLim.app` (macOS) | The app. There's no installer: it runs from wherever you put it. |
 | `touchosc` | TouchOSC layouts for remote control (see *Remote control* below) |
-| `original-shaders` | 18 ISF shaders made for GLim, to try it with. They're public domain (CC0): use them however you like. Fourteen are psychedelic patterns that evolve over time, each with sliders to play with; three of them use feedback buffers and build up over a few seconds (`feedbackSwirl`, `reactionBloom`, `inkMarble`). The other four are building blocks to layer into your own looks (see *Building blocks* below). |
+| `original-shaders` | 18 ISF shaders made for GLim, to try it with. GLim also copies them into Documents › GLim › Shaders the first time it starts. They're public domain (CC0): use them however you like. Fourteen are psychedelic patterns that evolve over time, each with sliders to play with; three of them use feedback buffers and build up over a few seconds (`feedbackSwirl`, `reactionBloom`, `inkMarble`). The other four are building blocks to layer into your own looks (see *Building blocks* below). |
 | `USER_MANUAL.html` | This manual |
 | `LICENSE.txt` | GLim's license (MIT) |
 | `THIRD_PARTY_NOTICES.txt` | The terms for the NDI software inside GLim, and the licenses of the other software by others inside it |
@@ -81,13 +82,19 @@ Without CMake, **Build FFGL** says what's missing.
 
 ## First launch
 
-GLim opens with two tabs, **Queue** and **Studio**, and the **Log** at the bottom, which reports everything GLim does. Its first lines include GLim's version, the graphics card GLim uses (`GPU: …`) and the address for remote control (`OSC remote control: …`). If it says *GPU validation unavailable* instead, see *Troubleshooting*.
+GLim opens with two tabs, **Studio** and **Queue**, and the **Log** at the bottom, which reports everything GLim does. Its first lines include GLim's version, the graphics card GLim uses (`GPU: …`) and the address for remote control (`OSC remote control: …`). If it says *GPU validation unavailable* instead, see *Troubleshooting*.
+
+The first time it starts, GLim makes a **GLim** folder in your Documents folder, with two folders in it:
+- **Shaders**, into which it copies the 18 shaders that come with GLim (once only: delete or change them as you like);
+- **Exports**, where **Export ISF** first offers to save, and **Build FFGL** too when there's no Resolume *Extra Effects* folder.
+
+**Every time it starts**, GLim puts every shader in its shader folder (and the folders inside it) into the **Queue** and plays the first one in the **Studio** tab's preview. The output window, fullscreen and the senders stay off until you turn them on, so nothing reaches a projector or another app yet. The shader folder is **Documents › GLim › Shaders** until you choose another: adding a folder to the Queue (**📁**, or dropping one folder on it) makes that folder the one loaded next time, and **Settings → General → Shaders** shows it, with **Choose…** and **Default** (back to Documents › GLim › Shaders). If the folder has gone (an unplugged drive, say), GLim loads Documents › GLim › Shaders instead and says so in the Log.
 
 A first tour, with the shaders that come with GLim:
 
-1. Drag the `original-shaders` folder onto the **Queue** tab (or click **📁** and choose it). Each shader becomes a row in the queue.
-2. Press **Shift+Tab** (or click **Studio**). The first shader in the queue plays in the preview, with a slider, switch or menu for each of its parameters.
-3. With the pointer over the preview, press **↓** and **↑** to play the next and previous shader in the queue (see *Playlist keys* below), or click **Auto** to play it as a slideshow. Move a slider to change the shader as it plays.
+1. GLim opens playing the first shader, with a slider, switch or menu for each of its parameters. Click **Queue** (or press **Shift+Tab**) to see the rest; **Shift+Tab** again comes back.
+2. Move a slider to change the shader as it plays.
+3. With the pointer over the preview, press **↓** and **↑** to play the next and previous shader in the queue (see *Playlist keys* below), or click **Auto** to play it as a slideshow.
 4. Click **⧉** to open an output window. Drag it to a second monitor and double-click it to make it fullscreen; **Esc** brings it back.
 5. Click **Build FFGL** to make a plugin of the shader that's showing (this needs the build tools above). GLim asks where to put the plugin (`.dll` on Windows, `.bundle` on macOS): choose **Documents\Resolume Arena\Extra Effects** (macOS: `~/Documents/Resolume Arena/Extra Effects`), which Resolume scans by default (more folders can be added in Resolume's *Preferences → Video*). The first time, the dialog opens there if that folder exists. The first build takes about a minute, because it sets up a build workspace and compiles the FFGL SDK; after that, a plugin takes a couple of seconds.
 6. Restart Resolume. A shader that makes its own picture appears under **Sources**, one that changes a clip under **Effects**.
@@ -103,8 +110,9 @@ GLim saves each shader's settings (slider values, ranges, names) in a `<shader>.
 
 **To uninstall**, delete GLim.exe (or GLim.app). GLim installs nothing else, but it leaves:
 - its build workspace: `%LOCALAPPDATA%\GLim` (macOS: `~/Library/Caches/GLim`);
-- its preferences (the folders you last chose to save into, the update-check settings and those in Settings) and its log, `GLim.log`: `%APPDATA%\GLim` (macOS: `~/Library/Application Support/GLim`);
-- the `.glim.json` settings files next to your shaders.
+- its preferences (the folders you last chose to save into, the shader folder, the update-check settings and those in Settings) and its log, `GLim.log`: `%APPDATA%\GLim` (macOS: `~/Library/Application Support/GLim`);
+- the `.glim.json` settings files next to your shaders;
+- the **GLim** folder in Documents (Shaders and Exports), with what you've put in it.
 
 The Build Tools, Command Line Tools and CMake are uninstalled separately, if you installed them for GLim.
 
@@ -130,13 +138,13 @@ Plugins that GLim builds also contain code from the FFGL SDK (and on Windows, GL
 
 ## Using GLim
 
-Whenever GLim writes files (**Build FFGL**, **Export ISF**, or saving shader code), it asks where. Each dialog opens in the folder you chose last time for that kind of file (plugins, ISF files or shader code), also after you restart GLim, and the Queue and Studio tabs share these folders.
+Whenever GLim writes files (**Build FFGL**, **Export ISF**, or saving shader code), it asks where. Each dialog opens in the folder you chose last time for that kind of file (plugins, ISF files or shader code), also after you restart GLim, and the Queue and Studio tabs share these folders. The first time, plugins start in Resolume's *Extra Effects* folder if there is one, shader code next to the shader, and the rest in Documents › GLim › Exports.
 
 ### Queue tab
 
 The queue is the list of shaders to build, export or play.
 
-1. Drop shader files or folders onto the **Queue** (or use **+** to add files and **📁** to add a folder).
+1. Drop shader files or folders onto the **Queue** (or use **+** to add files and **📁** to add a folder). A folder added with **📁**, or dropped on its own, becomes the shader folder GLim loads when it starts (see *First launch*).
 2. Click **Build FFGL** to make FFGL plugins, or **Export ISF** to make `.fs` files. Each asks for a folder.
 3. If you built plugins into a folder Resolume scans (see *First launch*), restart Resolume. Otherwise, copy them to one first.
 
