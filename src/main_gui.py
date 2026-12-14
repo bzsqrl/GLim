@@ -767,6 +767,8 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         view.add_separator()
         check(view, "Show Perform Bar", "bar", lambda: ed.set_bar_shown(not ed.bar_shown), A("B", opt=True))
         check(view, "Show Tips on Hover", "tips", self.toggle_tips, A("I", opt=True))
+        # ? (Shift-/, EditorPanel.key, as Whorld's): Tk only shows it
+        check(view, "Show Info Overlay", "info", ed.toggle_info, "?")
         view.add_separator()
         sender = "Syphon" if mac else "Spout"
         # no key: ⇧⌘Y (Whorld's) is macOS's Make New Sticky Note, which Tk can't keep from running
@@ -817,6 +819,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
             full = bool(out_open and out.fullscreen)
             on = {"pause": not ed.playing, "auto": ed.auto, "blackout": ed.blacked_out,
                   "detach": out_open and out.windowed, "bar": ed.bar_shown, "tips": W.Tip.shown,
+                  "info": ed.info_on,
                   "spout": ed.send_on.get("spout", False), "ndi": ed.send_on.get("ndi", False)}
             for key, var in state.items():
                 var.set(bool(on.get(key)))

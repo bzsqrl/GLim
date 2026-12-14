@@ -22,6 +22,7 @@ the other's name and key. CC0: copy freely.
 | Syphon Output (macOS) / Spout Output (Windows) | The picture for other apps on the computer | View menu |
 | NDI Output | The picture over the network | View menu |
 | Show Tips on Hover | Tips naming what a control does, and its menu item and key | ⌥⌘I |
+| Show Info Overlay | What the Perform Bar says, large over the picture's corner; never in the outputs to other apps; off on entering full screen | ? |
 | Parameters | The controls of the patch or shader playing | |
 | Save Settings | Keep the parameters' values with the shader (GLim) | ⌘S |
 | Settings | The app's settings window: General, Appearance, Input, in that order | ⌘, |

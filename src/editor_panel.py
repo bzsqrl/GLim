@@ -19,6 +19,7 @@ from glim import prefs as ffprefs
 from glim import settings as S
 
 import fast_widgets as W
+import info_overlay as IO
 import swipe
 import theme as T
 
@@ -233,6 +234,14 @@ class EditorPanel(ctk.CTkFrame):
         self._bar_shown = None
         self._fps_shown = None
         self._fps_t = 0.0
+        # The Info Overlay (View > Show Info Overlay, ?; info_overlay.py): off at launch
+        self.info_on = False
+        self._info_t = 0.0
+        self._info_small = None             # (lines, w, h, plate) for the window's picture
+        self._small_frames = collections.deque(maxlen=240)   # when it showed, without the output
+        self._load_t = 0.0                  # when the shader loaded: the readout is its controls'
+        self._place_text = ""               # "3 / 12": the place in the queue
+        self._gpu_ms = None                 # the last GPU reading shown
 
         # Two columns: preview + channels on the left, parameters on the right.
         left = ctk.CTkFrame(self, fg_color="transparent")
@@ -604,15 +613,122 @@ class EditorPanel(ctk.CTkFrame):
         if not fs:
             shown = ("– fps", T.MUTED)
         else:
-            frames = [t for t in list(fs.get("frames") or []) if now - t <= 3.0]
-            recent = [t for t in frames if now - t <= 1.0]
-            gaps = sorted(b - a for a, b in zip(frames, frames[1:]))
-            usual = gaps[len(gaps) // 2] if gaps else 0.0
-            late = usual and any(b - a > 1.5 * usual for a, b in zip(recent, recent[1:]))
-            shown = (f"{len(recent)} fps", T.AMBER_TEXT if late else T.FG)
+            count, late = self._frame_rate(fs.get("frames"), now)
+            shown = (f"{count} fps", T.AMBER_TEXT if late else T.FG)
         if shown != self._fps_shown:
             self._fps_shown = shown
             self.lbl_fps.configure(text=shown[0], text_color=shown[1])
+
+    @staticmethod
+    def _frame_rate(frames, now):
+        """(frames shown in the last second, how many of them were late: a gap over
+        1.5 times the usual one in the last 3 seconds)."""
+        frames = [t for t in list(frames or []) if now - t <= 3.0]
+        recent = [t for t in frames if now - t <= 1.0]
+        gaps = sorted(b - a for a, b in zip(frames, frames[1:]))
+        usual = gaps[len(gaps) // 2] if gaps else 0.0
+        late = sum(1 for a, b in zip(recent, recent[1:]) if usual and b - a > 1.5 * usual)
+        return len(recent), late
+
+    # ── Info Overlay ─────────────────────────────────────────────────────────
+    # As Whorld's (? or View > Show Info Overlay): what the Perform Bar says, over
+    # the picture's bottom-left corner, on the window's picture and the output
+    # window, never in Syphon, Spout or NDI (info_overlay.py). Lines: the last
+    # control changed and its value (kept until another change; the shader's
+    # name before any), the place in the queue, the shader and when Auto Advance
+    # moves on, the cue, the frame rate (amber while frames are late), and the
+    # states that are on. Updated four times a second while it's on.
+
+    def toggle_info(self):
+        self.set_info(not self.info_on)
+
+    def set_info(self, on):
+        on = bool(on)
+        if on == self.info_on:
+            return
+        self.info_on = on
+        self._info_small = None
+        if self._fs:
+            self._fs.pop("info_key", None)
+        if on:
+            self._info_t = time.perf_counter()
+            self._update_info(self._info_t)
+
+    def _info_lines(self, now):
+        name = os.path.splitext(os.path.basename(self.shader_path))[0] if self.shader_path else (
+            "(pasted code)" if self.res else "no shader")
+        lines = []
+        c = self._changed
+        lines.append((f"{c[0]}  {c[1]}" if c and c[2] >= self._load_t else name, False))
+        shader = f"{self._place_text} · {name}" if self._place_text else name
+        if self.auto and self.get_playlist():
+            left = max(0, math.ceil(self.auto_seconds - self._auto_elapsed))
+            shader += f" · next in {left // 60}:{left % 60:02d}"
+        lines.append((shader, False))
+        cue = self._cue_text()
+        if cue:
+            lines.append((f"Cue {cue}", False))
+        fs = self._fs
+        count, late = self._frame_rate(fs["frames"] if fs else self._small_frames, now)
+        perf = f"{count} fps" + (f" · {late} late" if late else "")
+        pv = fs["pv"] if fs else self.previewer
+        if pv:
+            perf += f" · {pv.width}×{pv.height}"
+        if self._gpu_ms is not None:
+            perf += f" · GPU {self._gpu_ms:.1f} ms"
+        lines.append((perf, late > 0))
+        from glim import validate as V
+        tags = []
+        if self._blackout[0]:
+            tags.append("BLACKOUT")
+        if not self.playing:
+            tags.append("PAUSED")
+        if self.send_on.get("spout"):
+            tags.append((V.SENDER_KIND or "Spout").upper())
+        if self.send_on.get("ndi"):
+            tags.append(f"NDI {self.ndi_size}")
+        if tags:
+            lines.append((" · ".join(tags), False))
+        return tuple(lines)
+
+    def _update_info(self, now):
+        """Main thread: the plates for the window's picture and the output window,
+        made again when what they say or the picture's size changes."""
+        lines = self._info_lines(now)
+        w, h = self.pw, self.ph
+        if not self._info_small or self._info_small[:3] != (lines, w, h):
+            self._info_small = (lines, w, h, IO.plate(lines, IO.text_size(h), w))
+        fs = self._fs
+        view = fs["view"] if fs else None
+        if not (view and view.win):
+            return
+        pv = fs["pv"]
+        points = (view.points[1] if view.points and view.points[1] > 0 else 0) or pv.height
+        key = (lines, pv.width, pv.height, points)
+        if fs.get("info_key") != key:
+            fs["info_key"] = key
+            made = IO.plate(lines, IO.text_size(points), pv.width, pv.height / points)
+            fs["info_plate"] = (made[0].width, made[0].height, IO.rgba_bottom_up(made), made[2])
+
+    def _info_frame(self, fs, view, pv):
+        """Output thread, inside gpu(): what the window shows: pv's frame, or with
+        the Info Overlay on, a copy with the plate over it (the senders still send
+        pv itself)."""
+        plate = fs.pop("info_plate", None)
+        if plate:
+            from glim import validate as V
+            if not fs.get("overlay"):
+                fs["overlay"] = V.PictureOverlay()
+            fs["overlay"].set_plate(*plate[:3])
+            fs["info_pad"] = plate[3]
+        overlay = fs.get("overlay")
+        if not (self.info_on and overlay and overlay.plate_size[0] and view.win):
+            return pv
+        pad = fs.get("info_pad", 0)
+        frame, new = overlay.over(pv, pad, pad)
+        if new:
+            view.reattach()
+        return frame
 
     # ── Loading ──────────────────────────────────────────────────────────────
     def load(self, res, settings, shader_path, keep_time=False):
@@ -625,6 +741,7 @@ class EditorPanel(ctk.CTkFrame):
         self.res = res
         self.settings = settings
         self.shader_path = shader_path
+        self._load_t = time.perf_counter()
         # The title bar names the shader playing, as Whorld's names the patch
         name = os.path.splitext(os.path.basename(shader_path))[0] if shader_path else ""
         self.winfo_toplevel().title(f"{name} — GLim" if name else "GLim")
@@ -836,6 +953,8 @@ class EditorPanel(ctk.CTkFrame):
         if near is None:
             near = self._window_centre()
         self._fs_near = near
+        if not windowed:
+            self.set_info(False)            # never full screen by accident (turned on there, it stays)
         try:
             with V.gpu():
                 view = V.OutputView(near, windowed=windowed)
@@ -1067,6 +1186,7 @@ class EditorPanel(ctk.CTkFrame):
                   "space": "space", "nobreakspace": "space",
                   # / : Tk 9 on macOS names it "/" (and "÷" with Option), elsewhere "slash"
                   "slash": "slash", "/": "slash", "division": "slash", "÷": "slash",
+                  "question": "slash", "?": "slash",         # ? (Shift-/): the Info Overlay
                   # Whorld's Clear keys (Restart here): macOS calls its Delete key BackSpace
                   "BackSpace": "delete", "Delete": "delete",
                   "d": "d", "D": "d", "p": "p", "P": "p"}
@@ -1116,6 +1236,8 @@ class EditorPanel(ctk.CTkFrame):
             if over and not (cmd or opt or shift):
                 return ("random",)
         elif name == "slash":
+            if shift and not (cmd or opt):
+                return ("info",)            # ?: View > Show Info Overlay, as Whorld's
             if cmd and not opt:
                 return ("random",)
             if opt and not cmd:
@@ -1158,7 +1280,7 @@ class EditorPanel(ctk.CTkFrame):
         visible = focus is not None and focus.winfo_viewable()
         if visible and isinstance(focus, self._TYPING_WIDGETS) and action[0] not in self._ANYWHERE:
             return None
-        if visible and isinstance(focus, self._LIST_WIDGETS) and action[0] not in self._ANYWHERE + ("pause", "step"):
+        if visible and isinstance(focus, self._LIST_WIDGETS) and action[0] not in self._ANYWHERE + ("pause", "step", "info"):
             return None
         if e.keysym in self._held_keys and action[0] != "step":    # held down: no repeats
             return "break"
@@ -1194,6 +1316,8 @@ class EditorPanel(ctk.CTkFrame):
             self.open_output_window()
         elif kind == "auto":
             self._toggle_auto()
+        elif kind == "info":
+            self.toggle_info()
 
     # Widgets a click elsewhere takes the focus from: sliders, the code box, the
     # log and text fields (whose edits commit as they lose it).
@@ -1339,6 +1463,7 @@ class EditorPanel(ctk.CTkFrame):
             left = max(0, math.ceil(self.auto_seconds - self._auto_elapsed))
             text += f" · next in {left}s" if self.playing else " · paused"
         self._queue_text = text
+        self._place_text = f"{place[0]} / {place[1]}" if cur else ""
         if place != (self.lbl_place_cur.cget("text"), self.lbl_place_all.cget("text")):
             self.lbl_place_cur.configure(text=place[0])
             self.lbl_place_all.configure(text=place[1])
@@ -1532,6 +1657,8 @@ class EditorPanel(ctk.CTkFrame):
                 fs["pv"].close()
                 if fs.get("xf"):
                     fs.pop("xf").close()
+                if fs.get("overlay"):
+                    fs.pop("overlay").close()
                 fs["view"].close()
         except Exception:
             pass
@@ -1559,6 +1686,9 @@ class EditorPanel(ctk.CTkFrame):
         if self._xf_small and self._xf_small.amount(now) <= 0:
             self._fade_small(None)          # ended unseen (the picture hidden)
         self._update_bar(now)
+        if self.info_on and now - self._info_t >= 0.25:
+            self._info_t = now
+            self._update_info(now)
         if self._fs:
             # The output draws itself on its own thread (and advances the clock), along
             # with the small preview at a lower rate (SMALL_FPS_WITH_OUTPUT); here: its
@@ -1601,6 +1731,11 @@ class EditorPanel(ctk.CTkFrame):
             img = Image.frombytes("RGBA", (w, h), px).transpose(Image.FLIP_TOP_BOTTOM)
             bg = Image.new("RGBA", img.size, (24, 24, 24, 255))   # show transparency as dark grey
             img = Image.alpha_composite(bg, img).convert("RGB")
+            if self.info_on and self._info_small and self._info_small[1:3] == (w, h):
+                made = self._info_small[3]
+                IO.over(img, made, made[2], h - made[2] - made[0].height)
+            if not self._fs:
+                self._small_frames.append(time.perf_counter())
             if self._photo is None:
                 self._photo = ImageTk.PhotoImage(img)
                 self.preview.configure(image=self._photo, width=w, height=h)
@@ -1662,6 +1797,10 @@ class EditorPanel(ctk.CTkFrame):
             self.exit_fullscreen()
             return
         view = fs["view"]
+        full = bool(view.fullscreen)
+        if full and not fs.get("was_full"):
+            self.set_info(False)            # Ctrl+F in the output window, as plain full screen
+        fs["was_full"] = full
         keys, view.keys = view.keys, []      # playlist keys pressed in the output window
         for name, shift, cmd, opt in keys:
             action = self.key_action(name, shift, cmd, opt, over=True)
@@ -1723,7 +1862,7 @@ class EditorPanel(ctk.CTkFrame):
                             fs.pop("xf", None)
                             xf.close()
                         pv.fade(self.blackout_level())
-                        view.show(pv)          # vsync in the swap paces this loop
+                        view.show(self._info_frame(fs, view, pv))   # vsync in the swap paces this loop
                         fs["frames"].append(start)     # the Perform Bar's frame rate
                         for kind, sender in list(senders.items()):
                             try:
@@ -1882,6 +2021,7 @@ class EditorPanel(ctk.CTkFrame):
         from glim import validate as V
         bar = self.gpu_bar
         bar.delete("all")
+        self._gpu_ms = r["ms"] if r else None
         if not r:
             self.lbl_gpu.configure(text="", fg=W.FG)
             self.lbl_gpu_detail.configure(text=note)

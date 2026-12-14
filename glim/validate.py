@@ -843,6 +843,7 @@ class OutputView:
         # Window pixels, refreshed by poll(): GLFW only allows window queries on
         # the main thread, and frames may be drawn on another one.
         self.fb_size = glfw.get_framebuffer_size(self.win)
+        self.points = glfw.get_window_size(self.win)
         # Refresh rate of the window's monitor (e.g. 120 Hz on a MacBook Pro), refreshed
         # by poll(): the frame-rate cap for drawing loops.
         self.refresh = 60
@@ -979,6 +980,7 @@ class OutputView:
         if self.glfw.window_should_close(self.win):
             self.closed = True
         self.fb_size = self.glfw.get_framebuffer_size(self.win)
+        self.points = self.glfw.get_window_size(self.win)   # the Info Overlay's size follows it
         self._update_refresh()
         return not self.closed
 
@@ -1044,6 +1046,89 @@ class OutputView:
         self.win = None
 
 
+class PictureOverlay:
+    """The Info Overlay in the output window (EditorPanel, View > Show Info
+    Overlay): a copy of the frame with a plate of text over it, for the window
+    alone. The senders send the frame itself, so the overlay never reaches
+    Syphon, Spout or NDI. The plate is premultiplied RGBA, bottom row first.
+    Inside gpu()."""
+
+    _FS = """#version 410 core
+out vec4 glim_FragColor;
+uniform sampler2D glim_Plate;
+uniform vec4 glim_Rect;
+void main() { glim_FragColor = texture(glim_Plate, (gl_FragCoord.xy - glim_Rect.xy) / glim_Rect.zw); }
+"""
+
+    def __init__(self):
+        self.ctx = context()
+        self.gl = self.ctx.gl
+        self.width = self.height = 0
+        self.out_tex = self.out_fbo = None
+        self._plate = None
+        self.plate_size = (0, 0)
+        self._prog = None
+
+    def set_plate(self, w, h, rgba):
+        gl = self.gl
+        if self._plate is not None:
+            gl.glDeleteTextures([self._plate])
+            self._plate = None
+        self.plate_size = (w, h)
+        if w and h:
+            self._plate = self.ctx._texture(w, h, rgba, filt=gl.GL_NEAREST)
+
+    def over(self, pv, x, y):
+        """pv's last frame with the plate at (x, y), from the bottom left. Returns
+        (frame to show, True when its texture is new: OutputView.reattach)."""
+        gl, ctx = self.gl, self.ctx
+        new = (self.width, self.height) != (pv.width, pv.height)
+        if new:
+            self._free()
+            self.width, self.height = pv.width, pv.height
+            self.out_tex = ctx._texture(pv.width, pv.height, None)
+            self.out_fbo = gl.glGenFramebuffers(1)
+            gl.glBindFramebuffer(gl.GL_FRAMEBUFFER, self.out_fbo)
+            gl.glFramebufferTexture2D(gl.GL_FRAMEBUFFER, gl.GL_COLOR_ATTACHMENT0, gl.GL_TEXTURE_2D,
+                                      self.out_tex, 0)
+        gl.glBindFramebuffer(gl.GL_READ_FRAMEBUFFER, pv.out_fbo)
+        gl.glBindFramebuffer(gl.GL_DRAW_FRAMEBUFFER, self.out_fbo)
+        gl.glBlitFramebuffer(0, 0, pv.width, pv.height, 0, 0, pv.width, pv.height,
+                             gl.GL_COLOR_BUFFER_BIT, gl.GL_NEAREST)
+        pw, ph = self.plate_size
+        if self._plate is not None:
+            if self._prog is None:
+                self._prog = ctx.program(self._FS)[0]
+            gl.glBindFramebuffer(gl.GL_FRAMEBUFFER, self.out_fbo)
+            gl.glViewport(int(x), int(y), pw, ph)
+            gl.glUseProgram(self._prog)
+            _u(gl, self._prog, "glim_Rect", 4, (float(int(x)), float(int(y)), float(pw), float(ph)))
+            _bind(gl, self._prog, "glim_Plate", self._plate, 0)
+            gl.glEnable(gl.GL_BLEND)
+            gl.glBlendFunc(gl.GL_ONE, gl.GL_ONE_MINUS_SRC_ALPHA)
+            gl.glDrawArrays(gl.GL_TRIANGLE_STRIP, 0, 4)
+            gl.glDisable(gl.GL_BLEND)
+            gl.glBindTexture(gl.GL_TEXTURE_2D, 0)
+            gl.glUseProgram(0)
+        gl.glBindFramebuffer(gl.GL_FRAMEBUFFER, 0)
+        return self, new
+
+    def _free(self):
+        gl = self.gl
+        if self.out_fbo is not None:
+            gl.glDeleteFramebuffers(1, [self.out_fbo])
+            gl.glDeleteTextures([self.out_tex])
+        self.out_tex = self.out_fbo = None
+        self.width = self.height = 0
+
+    def close(self):
+        self._free()
+        self.set_plate(0, 0, None)
+        if self._prog is not None:
+            self.gl.glDeleteProgram(self._prog)
+            self._prog = None
+
+
 class HeadlessView:
     """Stands in for an OutputView while frames are only sent to other apps
     (FrameSender, NdiSender), with no window: the output loop keeps rendering
@@ -1053,7 +1138,7 @@ class HeadlessView:
     win = None
     keys = []
     refresh = 60
-    fb_size = (0, 0)
+    fb_size = points = (0, 0)
 
     def poll(self):
         return True
