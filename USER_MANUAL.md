@@ -111,6 +111,7 @@ GLim saves each shader's settings (slider values, ranges, names) in a `<shader>.
 **To uninstall**, delete GLim.exe (or GLim.app). GLim installs nothing else, but it leaves:
 - its build workspace: `%LOCALAPPDATA%\GLim` (macOS: `~/Library/Caches/GLim`);
 - its preferences (the folders you last chose to save into, the shader folder, the update-check settings and those in Settings) and its log, `GLim.log`: `%APPDATA%\GLim` (macOS: `~/Library/Application Support/GLim`);
+- the theme you chose and your own themes, shared with Whorld: `%APPDATA%\sqrl` (macOS: `~/Library/Application Support/sqrl`; leave it if you use Whorld);
 - the `.glim.json` settings files next to your shaders;
 - the **GLim** folder in Documents (Shaders and Exports), with what you've put in it.
 
@@ -184,6 +185,15 @@ GLim's menus follow Whorld's, with the same names and keys (Windows: **Ctrl** fo
 - **View:** **Enter Full Screen** (**⌘F**), **Enter Full Screen on Other Display** (**⇧⌘F**; while full screen, on to the next display; only with more than one), **Detach** (**⌘D**: the output window, as double-clicking the picture; again to dock it), **Show Perform Bar** (**⌥⌘B**; remembered for next time), and the outputs: **Syphon Output** (Windows: **Spout Output**), **NDI Output** and **NDI Size**. Syphon has no key: Whorld's ⇧⌘Y is also macOS's Make New Sticky Note, which GLim can't keep from running.
 - **Window:** Perform, Studio and Queue (**⌃⌘1** / **2** / **3**).
 - **Help:** GLim Help (the manual online; Windows **F1**), Report a Bug…, Request a Feature…; on Windows also Check for Updates… (on macOS it's in the GLim menu).
+
+### Appearance
+
+**Settings → Appearance** chooses GLim's colours. The theme is shared with Whorld for Mac: choosing one in either app chooses it for both. GLim changes to a new theme the next time it opens; the preview in Settings shows it at once.
+- **Theme:** **GLim Night** (GLim's own, the first time it opens), **GLim Day** (the same, light), **Graphite** and **Graphite Light** (neutral greys and blue, as macOS and Whorld), or **System**, which follows your computer's light or dark mode and its accent colour. The window's title bar, the menus and the file dialogs follow the theme's light or dark.
+- **Accent:** the colour of the main buttons, the sliders' tracks and what's switched on. Pick one of the dots or **+** for any colour; **Theme's** goes back to the theme's own.
+- **Background:** from **Neutral** greys to **Tinted** ones, in the accent's colour; **Theme's** keeps the theme's own greys.
+- **Save As…** keeps what you see (the theme with your accent and background) as a theme of your own, under a name; **Delete** removes one of your own. **Export…** writes the theme to a file to share; **Import…** adds one (a `.json` theme file, as Export makes); **Show Themes Folder** shows where your themes are kept.
+- The picture itself is never coloured by the theme.
 
 On macOS the window's green button zooms the window, as Whorld's does: full screen is GLim's own (**⌘F**), which plays the shader alone on the display.
 

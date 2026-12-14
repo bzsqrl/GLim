@@ -1,20 +1,23 @@
 """GLim's Settings window: GLim > Settings… (⌘,) on macOS, and Settings at the
 right of the Log heading. Tabs follow Whorld's Settings, so the two apps keep
 the same things in the same places: General (the shader folder loaded at
-launch, update checks) and Input (OSC
-remote control; Whorld keeps its OSC there too). Changes apply at once; there's
+launch, update checks), Appearance (the sqrl theme, shared with Whorld) and
+Input (OSC remote control; Whorld keeps its OSC there too). Changes apply at once; there's
 no OK button."""
 import os
 import tkinter as tk
+from tkinter import colorchooser
 
 import customtkinter as ctk
 
+import fast_widgets as W
 import osc_remote
 import theme as T
 from glim import folders as fffolders
+from glim import themes
 from glim import updates as ffupdates
 
-TABS = ("General", "Input")
+TABS = ("General", "Appearance", "Input")
 WIDTH = 520
 STATUS_MS = 1000            # how often the OSC status line is refreshed
 
@@ -53,6 +56,7 @@ class SettingsWindow(ctk.CTkToplevel):
             page = ctk.CTkFrame(self, width=WIDTH, border_width=1)
             self.pages[name] = page
         self._build_general(self.pages["General"])
+        self._build_appearance(self.pages["Appearance"])
         self._build_input(self.pages["Input"])
         self.select(SettingsWindow._last_tab)
 
@@ -151,6 +155,196 @@ class SettingsWindow(ctk.CTkToplevel):
         fffolders.set_startup_folder(d)
         self.app.log(f"GLim will load {fffolders.display(fffolders.startup_folder())} when it starts.")
         self._show_folder()
+
+    # ── Appearance ───────────────────────────────────────────────────────────
+
+    def _build_appearance(self, page):
+        self.choice = themes.load_choice()
+        self._section(page, "Theme", first=True)
+        row = ctk.CTkFrame(page, fg_color="transparent")
+        row.pack(fill="x", padx=16, pady=(4, 0))
+        self.menu_theme = ctk.CTkOptionMenu(row, values=themes.names(), width=200,
+                                            command=self._theme_chosen)
+        self.menu_theme.pack(side="left")
+        self.btn_delete = ctk.CTkButton(row, text="Delete", width=70, command=self._delete_theme)
+        self.btn_delete.pack(side="right")
+        ctk.CTkButton(row, text="Save As…", width=84, command=self._save_as).pack(side="right", padx=(6, 6))
+
+        self.preview = tk.Canvas(page, width=WIDTH - 40, height=140, highlightthickness=0, bd=0,
+                                 bg=T.PANEL)
+        self.preview.pack(padx=16, pady=(10, 0))
+
+        self._section(page, "Accent")
+        row = ctk.CTkFrame(page, fg_color="transparent")
+        row.pack(fill="x", padx=16, pady=(4, 0))
+        self.swatches = tk.Canvas(row, height=26, width=(len(themes.ACCENTS) + 2) * 30,
+                                  highlightthickness=0, bd=0, bg=T.PANEL)
+        self.swatches.pack(side="left")
+        self.swatches.bind("<Button-1>", self._swatch_clicked)
+        ctk.CTkButton(row, text="Theme's", width=70,
+                      command=lambda: self._set("accent", None)).pack(side="right")
+
+        self._section(page, "Background")
+        row = tk.Frame(page, bg=T.PANEL)            # a Tk frame: the slider takes its background
+        row.pack(fill="x", padx=16, pady=(4, 0))
+        ctk.CTkLabel(row, text="Neutral", text_color=T.DIM, font=T.ui(12)).pack(side="left")
+        self.scale_tint = W.Scale(row, 0, 1, command=lambda v: self._set("tint", round(float(v), 2)))
+        self.scale_tint.pack(side="left", fill="x", expand=True, padx=8)
+        ctk.CTkLabel(row, text="Tinted", text_color=T.DIM, font=T.ui(12)).pack(side="left")
+        ctk.CTkButton(row, text="Theme's", width=70,
+                      command=lambda: self._set("tint", None)).pack(side="right", padx=(12, 0))
+        self._caption(page, "How much of the accent's colour the greys carry. Theme's keeps "
+                            "the theme's own greys.")
+
+        row = ctk.CTkFrame(page, fg_color="transparent")
+        row.pack(fill="x", padx=16, pady=(16, 0))
+        ctk.CTkButton(row, text="Import…", width=84, command=self._import).pack(side="left")
+        ctk.CTkButton(row, text="Export…", width=84, command=self._export).pack(side="left", padx=6)
+        ctk.CTkButton(row, text="Show Themes Folder", command=self._show_themes
+                      ).pack(side="left")
+        self.lbl_theme_note = self._caption(page, "")
+        self._caption(page, "The theme is shared by the sqrl apps (GLim, Whorld): choosing one "
+                            "here chooses it there too. System follows the light or dark mode "
+                            "and accent colour of your computer.")
+        self._end(page)
+        self._show_choice()
+
+    def _resolved(self):
+        c = self.choice
+        mode, sys_accent = themes.system_appearance() if c["theme"] == themes.SYSTEM else ("dark", None)
+        return themes.resolve(c["theme"], c["accent"], c["tint"], mode, sys_accent)
+
+    def _set(self, key, value):
+        self.choice[key] = value
+        themes.save_choice(self.choice)
+        self._show_choice()
+
+    def _theme_chosen(self, name):
+        self._set("theme", name)
+
+    def _show_choice(self):
+        c = self.choice
+        names = themes.names()
+        self.menu_theme.configure(values=names)
+        self.menu_theme.set(c["theme"])
+        self.btn_delete.configure(state="disabled" if c["theme"] in themes.BUILT_IN
+                                  or c["theme"] == themes.SYSTEM else "normal")
+        mode, col = self._resolved()
+        self.scale_tint.set(c["tint"] if c["tint"] is not None else 0)
+        self._draw_swatches(col["accent"])
+        self._draw_preview(mode, col)
+        running = (T.MODE, T.ACCENT, T.WINDOW)
+        self.lbl_theme_note.configure(
+            text="" if (mode, col["accent"], col["window"]) == running
+            else "GLim changes to this theme the next time it opens.",
+            text_color=T.AMBER_TEXT)
+
+    def _draw_swatches(self, accent):
+        cv = self.swatches
+        cv.delete("all")
+        for i, (name, colour) in enumerate(themes.ACCENTS + (("Custom…", None),)):
+            x = 13 + i * 30
+            if colour is None:
+                cv.create_oval(x - 9, 4, x + 9, 22, outline=T.DIM, width=1)
+                cv.create_text(x, 13, text="+", fill=T.DIM, font=T.ui(13))
+            else:
+                if colour.lower() == accent.lower():
+                    cv.create_oval(x - 12, 1, x + 12, 25, outline=T.FG, width=2)
+                cv.create_oval(x - 9, 4, x + 9, 22, fill=colour, outline="")
+
+    def _swatch_clicked(self, event):
+        i = event.x // 30
+        accents = themes.ACCENTS
+        if 0 <= i < len(accents):
+            self._set("accent", accents[i][1])
+        elif i == len(accents):
+            _, chosen = colorchooser.askcolor(color=self._resolved()[1]["accent"], parent=self,
+                                              title="Accent colour")
+            self.lift()
+            if chosen:
+                self._set("accent", chosen.lower())
+
+    def _draw_preview(self, mode, c):
+        """A small GLim in the chosen colours: the window, a panel with
+        parameter rows and their sliders, a button and the Perform Bar."""
+        cv = self.preview
+        cv.delete("all")
+
+        def ui(size, weight="normal"):          # canvas fonts: negative sizes are pixels
+            return (T.UI_FAMILY, -size, weight)
+
+        w, h = int(cv.cget("width")), int(cv.cget("height"))
+        cv.create_rectangle(0, 0, w, h, fill=c["window"], outline=c["line"])
+        cv.create_rectangle(8, 8, 190, h - 8, fill="#000000", outline=c["line"])      # the picture
+        for i, hue in enumerate(("#5b2bd6", "#d62b8f", "#2bd6c3")):
+            cv.create_oval(30 + i * 40, 30 + i * 8, 100 + i * 40, 100 + i * 8, outline=hue, width=3)
+        cv.create_rectangle(198, 8, w - 8, h - 8, fill=c["panel"], outline=c["line"])
+        cv.create_text(208, 20, text="Parameters", anchor="w", fill=c["text_dim"], font=ui(11, "bold"))
+        for i, (name, v, focus) in enumerate((("speed", 0.6, False), ("zoom", 0.3, True),
+                                              ("hue", 0.8, False))):
+            y = 40 + i * 24
+            cv.create_rectangle(204, y - 10, w - 14, y + 10, fill=c["row"], outline="")
+            cv.create_text(212, y, text=name, anchor="w", fill=c["text"], font=ui(12))
+            x0, x1 = 270, w - 70
+            cv.create_line(x0, y, x1, y, fill=c["border"], width=4, capstyle="round")
+            xv = x0 + (x1 - x0) * v
+            cv.create_line(x0, y, xv, y, fill=c["accent"], width=4, capstyle="round")
+            cv.create_oval(xv - 6, y - 6, xv + 6, y + 6, fill=c["focus"] if focus else c["text"], outline="")
+            cv.create_rectangle(w - 62, y - 8, w - 20, y + 8, fill=c["inset"], outline=c["border"])
+            cv.create_text(w - 24, y, text=f"{v:.2f}", anchor="e", fill=c["text"], font=(T.MONO_FAMILY, -11))
+        y = h - 20
+        cv.create_rectangle(208, y - 10, 268, y + 10, fill=c["accent"], outline="")
+        cv.create_text(238, y, text="Go", fill=c["on_accent"], font=ui(12, "bold"))
+        cv.create_rectangle(276, y - 10, 346, y + 10, fill=c["control"], outline="")
+        cv.create_text(311, y, text="Analyze", fill=c["text"], font=ui(12))
+        cv.create_text(356, y, text="✓ built", anchor="w", fill=c["good_text"], font=ui(12))
+        cv.create_text(w - 16, y, text="▲ 22 ms", anchor="e", fill=c["warning_text"], font=ui(12))
+
+    def _save_as(self):
+        dialog = ctk.CTkInputDialog(text="Name of the new theme:", title="Save Theme")
+        name = (dialog.get_input() or "").strip()
+        self.lift()
+        if not name:
+            return
+        if name in themes.BUILT_IN or name == themes.SYSTEM:
+            name += " (mine)"
+        mode, col = self._resolved()
+        themes.save_theme(name, mode, col)
+        self.choice.update(theme=name, accent=None, tint=None)
+        themes.save_choice(self.choice)
+        self._show_choice()
+
+    def _delete_theme(self):
+        name = self.choice["theme"]
+        if themes.delete_theme(name):
+            self._set("theme", themes.DEFAULT)
+
+    def _import(self):
+        path = ctk.filedialog.askopenfilename(parent=self, title="Import a theme",
+                                              filetypes=[("sqrl theme", "*.json")])
+        self.lift()
+        if not path:
+            return
+        name, problems = themes.import_theme(path)
+        if problems:
+            self.lbl_theme_note.configure(text="Not imported: " + "; ".join(problems[:3]) + ".",
+                                          text_color=T.RED_TEXT)
+            return
+        self._set("theme", name)
+
+    def _export(self):
+        name = self.choice["theme"]
+        path = ctk.filedialog.asksaveasfilename(parent=self, title="Export the theme",
+                                                initialfile=f"{name}.json", defaultextension=".json",
+                                                filetypes=[("sqrl theme", "*.json")])
+        self.lift()
+        if path:
+            mode, col = self._resolved()        # with the accent and background chosen
+            themes.write_theme(path, name, mode, col)
+            self.app.log(f"Theme exported: {path}")
+
+    def _show_themes(self):
+        self.app._show_folder(themes.themes_dir())
 
     # ── Input ────────────────────────────────────────────────────────────────
 

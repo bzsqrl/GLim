@@ -26,7 +26,7 @@ ACCENT = T.ACCENT
 ACCENT_HOVER = T.ACCENT_HOVER
 BUTTON = T.BUTTON
 BUTTON_HOVER = T.BUTTON_HOVER
-FOCUS = T.AMBER         # a slider with keyboard focus (← / → step it)
+FOCUS = T.FOCUS         # a slider with keyboard focus (← / → step it)
 TROUGH = T.BORDER
 DISABLED = T.LINE
 
@@ -60,7 +60,7 @@ def setup(widget):
            lightcolor=[("disabled", DISABLED), ("focus", FOCUS), ("active", T.ACCENT_ACTIVE)],
            darkcolor=[("disabled", DISABLED), ("focus", FOCUS), ("active", T.ACCENT_ACTIVE)])
     st.configure("GLim.TCheckbutton", background=ROW, foreground=FG, font=_font, focuscolor=ROW,
-                 indicatorbackground=ENTRY_BG, indicatorforeground="white", indicatormargin=px(2),
+                 indicatorbackground=ENTRY_BG, indicatorforeground=T.ON_ACCENT, indicatormargin=px(2),
                  upperbordercolor=BORDER, lowerbordercolor=BORDER)
     st.map("GLim.TCheckbutton", background=[("active", ROW)],
            indicatorbackground=[("selected", ACCENT), ("pressed", ACCENT_HOVER)])
@@ -89,7 +89,7 @@ def label(parent, text="", fg=FG, bg=ROW, **kw):
 def entry(parent, chars):
     return tk.Entry(parent, width=chars, bg=ENTRY_BG, fg=FG, insertbackground=FG, font=_font,
                     relief="flat", bd=px(2), highlightthickness=1, highlightbackground=BORDER,
-                    highlightcolor=ACCENT, selectbackground=ACCENT, selectforeground="white",
+                    highlightcolor=ACCENT, selectbackground=ACCENT, selectforeground=T.ON_ACCENT,
                     disabledbackground=ROW, disabledforeground=MUTED)
 
 
@@ -284,7 +284,7 @@ class Menu(Button):
 
     def _popup(self):
         m = tk.Menu(self, tearoff=False, bg=BUTTON, fg=FG, activebackground=ACCENT,
-                    activeforeground="white", font=_font, bd=0)
+                    activeforeground=T.ON_ACCENT, font=_font, bd=0)
         for v in self._values:
             m.add_command(label=v, command=lambda v=v: self._pick(v))
         try:

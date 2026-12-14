@@ -40,7 +40,7 @@ try:
 except ImportError:
     _DND_AVAILABLE = False
 
-ctk.set_appearance_mode("Dark")
+ctk.set_appearance_mode("Light" if T.MODE == "light" else "Dark")
 ctk.set_default_color_theme("blue")
 
 STUDIO_TAB = "Studio"          # the single-shader tab (editor, preview, output)
@@ -154,7 +154,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
     def __init__(self):
         super().__init__()
         if _DND_AVAILABLE:
-            ctk.set_appearance_mode("Dark")
+            ctk.set_appearance_mode("Light" if T.MODE == "light" else "Dark")
         T.apply(self)                       # colours and fonts, before any widget
 
         self.title(f"GLim {__version__}")
@@ -363,7 +363,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
                         foreground=T.FG, bordercolor=T.INSET, borderwidth=0,
                         rowheight=int(28 * scale), font=(T.UI_FAMILY, 12))
         style.map("Queue.Treeview", background=[("selected", T.SELECTED)],
-                  foreground=[("selected", "#ffffff")])
+                  foreground=[("selected", T.FG)])
         style.configure("Queue.Treeview.Heading", background=T.PANEL, foreground=T.DIM,
                         bordercolor=T.INSET, relief="flat", font=(T.UI_FAMILY, 11, "bold"))
         style.map("Queue.Treeview.Heading", background=[("active", T.ROW)])

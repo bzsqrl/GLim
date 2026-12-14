@@ -43,6 +43,13 @@ def config_dir():
     return d
 
 
+def suite_dir():
+    """The folder the sqrl apps share (GLim, Whorld for Mac): the theme chosen
+    for all of them and the user's own themes. Beside GLim's own folder. Not
+    made here: only saving a choice or a theme makes it."""
+    return os.path.join(os.path.dirname(config_dir()), "sqrl")
+
+
 def documents_dir():
     """The user's Documents folder (their home folder if there's none)."""
     d = os.path.expanduser(os.path.join("~", "Documents"))
