@@ -77,6 +77,57 @@ def toggle_command(command):
     return run
 
 
+CROSSFADES = (0.0, 0.5, 1.0, 2.0, 4.0)   # Settings > General > Crossfade (seconds; 0: a cut)
+CROSSFADE_SECONDS = 1.0
+
+
+def crossfade_seconds():
+    """The crossfade between playlist shaders, from prefs.json (Settings > General)."""
+    try:
+        return max(0.0, float(ffprefs.load().get("crossfade", CROSSFADE_SECONDS)))
+    except (TypeError, ValueError):
+        return CROSSFADE_SECONDS
+
+
+class _Crossfade:
+    """The shader going out, still playing on its own clock, mixed over the new
+    one for `seconds` (wall time, so it ends also while paused). Its previewer is
+    used only inside gpu(), and closed there when the fade ends."""
+
+    def __init__(self, pv, res, sim_time, seconds):
+        self.pv, self.res, self.time = pv, res, sim_time
+        self.start, self.seconds = time.perf_counter(), seconds
+
+    def amount(self, now):
+        """How much of the old shader shows: 1 to 0, eased at both ends."""
+        x = min(1.0, max(0.0, (now - self.start) / self.seconds))
+        return 1.0 - x * x * (3 - 2 * x)
+
+    def speed(self):
+        for i, p in enumerate(self.res.ir.params):
+            if p.kind == "speed":
+                return float(self.pv.values.get(i, p.default))
+        return 1.0
+
+    def draw_over(self, pv, step, now):
+        """Inside gpu(), after pv rendered its frame: the old shader's next frame
+        mixed over it. False once the fade has ended (then close it)."""
+        a = self.amount(now)
+        if a <= 0:
+            return False
+        speed = self.speed()
+        self.time += step * speed
+        self.pv.render_frame(self.time, step * speed)
+        pv.mix(self.pv, a)
+        return True
+
+    def close(self):
+        try:
+            self.pv.close()
+        except Exception:
+            pass
+
+
 class RemoteControl:
     """One value of the loaded shader's parameters, for remote control
     (osc_remote.py): a slider, a switch, a trigger, a choice, or one channel of
@@ -128,6 +179,11 @@ class EditorPanel(ctk.CTkFrame):
         self.shader_path = None
         self.res = None
         self.previewer = None
+        # Crossfades (Settings > General): the shader going out, in the small
+        # picture and in the output. Set and ended inside gpu() only.
+        self._fade_next = False             # set by _play_path: the next load fades
+        self._xf_small = None
+        self._pending_fade = None           # (res, sim_time, seconds) for _sync_output
         self.playing = True
         self._steps = 0                       # Step presses not yet drawn (while paused)
         # Blackout (⌘B, the eye): (on, level when last switched, when). Read by the
@@ -560,7 +616,12 @@ class EditorPanel(ctk.CTkFrame):
 
     # ── Loading ──────────────────────────────────────────────────────────────
     def load(self, res, settings, shader_path, keep_time=False):
-        """Show a pipeline result. `settings` is edited in place."""
+        """Show a pipeline result. `settings` is edited in place. A playlist change
+        (_play_path) crossfades from the shader playing, if Settings has a crossfade."""
+        fade = self._fade_next and not keep_time and self.res is not None
+        self._fade_next = False
+        seconds = crossfade_seconds() if fade else 0.0
+        old_res, old_time = self.res, self.sim_time
         self.res = res
         self.settings = settings
         self.shader_path = shader_path
@@ -571,13 +632,19 @@ class EditorPanel(ctk.CTkFrame):
             self._loaded = {}
         if shader_path and shader_path == self.cue_path:
             self.cue_path = self._playlist_neighbour(shader_path, 1)   # played: the cue moves on
-        self._close_previewer()
+        if seconds > 0 and self.previewer:
+            self._fade_small(_Crossfade(self.previewer, old_res, old_time, seconds))
+            self.previewer = None
+        else:
+            self._close_previewer()
+        self._pending_fade = (old_res, old_time, seconds) if seconds > 0 else None
         if not keep_time:
             self.sim_time = 0.0
         # Previewer first: it switches the output, which then keeps playing (on its
         # own thread) while the slower parameter widgets are rebuilt.
         if res.ok and res.validated:
             self._open_previewer()
+        self._pending_fade = None
         self._build_channels()
         self._build_params()
         if res.ir.kind in ("effect", "mixer"):
@@ -622,7 +689,12 @@ class EditorPanel(ctk.CTkFrame):
                 self._fs.update(pv=pv, res=self.res, path=self.shader_path)
                 self._fs["timer"].reset()    # a new shader: start the average over
                 self._fs.pop("gpu", None)
-                old.close()
+                fade = self._pending_fade
+                if fade and old.progs:
+                    self._end_output_fade()
+                    self._fs["xf"] = _Crossfade(old, fade[0], fade[1], fade[2])
+                else:
+                    old.close()
                 view.reattach()
         except Exception as e:
             self.log(f"Output stopped: {e}")
@@ -637,6 +709,28 @@ class EditorPanel(ctk.CTkFrame):
             except Exception:
                 pass
         self.previewer = None
+        self._fade_small(None)
+
+    def _fade_small(self, xf):
+        """Start (or with None, end) the small picture's crossfade."""
+        from glim import validate as V
+        with V.gpu():
+            if self._xf_small:
+                self._xf_small.close()
+            self._xf_small = xf
+
+    def _end_output_fade(self):
+        """Inside gpu(): end the output's crossfade now."""
+        xf = self._fs.pop("xf", None) if self._fs else None
+        if xf:
+            xf.close()
+
+    def _small_fade_over(self, pv, step, now):
+        """Inside gpu(): the small picture's crossfade, if any, over pv's frame."""
+        xf = self._xf_small
+        if xf and not xf.draw_over(pv, step, now):
+            xf.close()
+            self._xf_small = None
 
     def restart(self):
         self.sim_time = 0.0
@@ -1134,7 +1228,11 @@ class EditorPanel(ctk.CTkFrame):
             self.log(f"Queue: skipped {name} (doesn't compile)")
             return False
         self.log(f"▶ {name} ({paths.index(path) + 1}/{len(paths)})")
-        self.on_select(path, res)       # loads it here, from the start; the output follows
+        self._fade_next = True          # a playlist change: crossfade (Settings > General)
+        try:
+            self.on_select(path, res)   # loads it here, from the start; the output follows
+        finally:
+            self._fade_next = False
         return True
 
     def step_queue(self, direction):
@@ -1432,6 +1530,8 @@ class EditorPanel(ctk.CTkFrame):
                     sender.close()
                 fs["timer"].close()
                 fs["pv"].close()
+                if fs.get("xf"):
+                    fs.pop("xf").close()
                 fs["view"].close()
         except Exception:
             pass
@@ -1456,6 +1556,8 @@ class EditorPanel(ctk.CTkFrame):
             self._update_queue_label()
         self._update_output_button()               # the output can also close from its own window
         self._tick_auto(dt)
+        if self._xf_small and self._xf_small.amount(now) <= 0:
+            self._fade_small(None)          # ended unseen (the picture hidden)
         self._update_bar(now)
         if self._fs:
             # The output draws itself on its own thread (and advances the clock), along
@@ -1483,6 +1585,7 @@ class EditorPanel(ctk.CTkFrame):
             self.sim_time += step * speed
             with V.gpu():
                 self.previewer.render_frame(self.sim_time, step * speed)
+                self._small_fade_over(self.previewer, step, time.perf_counter())
                 px = (self.previewer.width, self.previewer.height, self.previewer.read())
         except Exception as e:
             self.log(f"Preview stopped: {e}")
@@ -1518,6 +1621,7 @@ class EditorPanel(ctk.CTkFrame):
             speed = next((float(pv.values.get(i, p.default)) for i, p in enumerate(pv.ir.params)
                           if p.kind == "speed"), 1.0)      # pv's own params (self.res may be newer)
             pv.render_frame(self.sim_time, dt * speed if self.playing else 0.0)
+            self._small_fade_over(pv, dt if self.playing else 0.0, time.perf_counter())
             fs["small_px"] = (pv.width, pv.height, pv.read())
         except Exception:
             self._small_visible = False
@@ -1614,6 +1718,10 @@ class EditorPanel(ctk.CTkFrame):
                         if timing:
                             fs["timer"].end()
                             fs["gpu"] = (fs["timer"].ms, (pv.width, pv.height))
+                        xf = fs.get("xf")
+                        if xf and not xf.draw_over(pv, step, start):
+                            fs.pop("xf", None)
+                            xf.close()
                         pv.fade(self.blackout_level())
                         view.show(pv)          # vsync in the swap paces this loop
                         fs["frames"].append(start)     # the Perform Bar's frame rate

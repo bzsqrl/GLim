@@ -70,6 +70,7 @@ class _Context:
         self.vs = self._shader(gl.GL_VERTEX_SHADER, VERTEX)[0]
         self.black = self._texture(1, 1, bytes(4))
         self._fade_prog = None              # Previewer.fade's program, made on first use
+        self._mix_prog = None               # Previewer.mix's
         self.test_input = [self._test_pattern(256, 256, 0), self._test_pattern(256, 256, 1)]
 
     def _shader(self, kind, src):
@@ -523,6 +524,37 @@ void main() { glim_FragColor = vec4(0.0, 0.0, 0.0, glim_Fade); }
         gl.glBlendFuncSeparate(gl.GL_SRC_ALPHA, gl.GL_ONE_MINUS_SRC_ALPHA, gl.GL_ONE, gl.GL_ONE_MINUS_SRC_ALPHA)
         gl.glDrawArrays(gl.GL_TRIANGLE_STRIP, 0, 4)
         gl.glDisable(gl.GL_BLEND)
+        gl.glUseProgram(0)
+        gl.glBindFramebuffer(gl.GL_FRAMEBUFFER, 0)
+
+    _MIX_FS = """#version 410 core
+out vec4 glim_FragColor;
+uniform sampler2D glim_Other;
+uniform vec2 glim_Size;
+void main() { glim_FragColor = texture(glim_Other, gl_FragCoord.xy / glim_Size); }
+"""
+
+    def mix(self, other, amount):
+        """Crossfade: `other`'s frame (the shader going out) over the frame just
+        rendered, `amount` 0 (none) to 1 (all of it): colour and alpha both mixed
+        in proportion (a constant blend). Any size: it's scaled to this one. Only
+        the output texture: neither shader's feedback buffers are touched."""
+        if amount <= 0:
+            return
+        gl, ctx = self.gl, self.ctx
+        if ctx._mix_prog is None:
+            ctx._mix_prog = ctx.program(self._MIX_FS)[0]
+        gl.glBindFramebuffer(gl.GL_FRAMEBUFFER, self.out_fbo)
+        gl.glViewport(0, 0, self.width, self.height)
+        gl.glUseProgram(ctx._mix_prog)
+        _u(gl, ctx._mix_prog, "glim_Size", 2, (float(self.width), float(self.height)))
+        _bind(gl, ctx._mix_prog, "glim_Other", other.out_tex, 0)
+        gl.glEnable(gl.GL_BLEND)
+        gl.glBlendColor(0.0, 0.0, 0.0, min(float(amount), 1.0))
+        gl.glBlendFunc(gl.GL_CONSTANT_ALPHA, gl.GL_ONE_MINUS_CONSTANT_ALPHA)
+        gl.glDrawArrays(gl.GL_TRIANGLE_STRIP, 0, 4)
+        gl.glDisable(gl.GL_BLEND)
+        gl.glBindTexture(gl.GL_TEXTURE_2D, 0)
         gl.glUseProgram(0)
         gl.glBindFramebuffer(gl.GL_FRAMEBUFFER, 0)
 

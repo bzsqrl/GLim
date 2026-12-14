@@ -14,6 +14,7 @@ import fast_widgets as W
 import osc_remote
 import theme as T
 from glim import folders as fffolders
+from glim import prefs as ffprefs
 from glim import themes
 from glim import updates as ffupdates
 
@@ -124,6 +125,22 @@ class SettingsWindow(ctk.CTkToplevel):
                             "Documents › GLim › Shaders.")
         self._show_folder()
 
+        self._section(page, "Playlist")
+        from editor_panel import CROSSFADES, crossfade_seconds
+        row = ctk.CTkFrame(page, fg_color="transparent")
+        row.pack(fill="x", padx=16, pady=(4, 0))
+        ctk.CTkLabel(row, text="Crossfade").pack(side="left")
+        labels = {s: ("Off" if s == 0 else f"{s:g} s") for s in CROSSFADES}
+        now = crossfade_seconds()
+        self.menu_crossfade = ctk.CTkOptionMenu(
+            row, values=list(labels.values()), width=90,
+            command=lambda label: self._set_crossfade(next(s for s, l in labels.items() if l == label)))
+        self.menu_crossfade.set(labels.get(now, f"{now:g} s"))
+        self.menu_crossfade.pack(side="left", padx=(10, 0))
+        self._caption(page, "Playlist changes (Auto Advance, Next and Previous, Go, Random, a click in "
+                            "the Playlist, OSC) mix from the shader playing into the next over this "
+                            "time, both moving. Opening a file or Analyze changes at once.")
+
         self._section(page, "Updates")
         self.var_updates = tk.BooleanVar(value=ffupdates.auto_enabled())
         ctk.CTkCheckBox(page, text="Check for updates automatically", variable=self.var_updates,
@@ -132,6 +149,11 @@ class SettingsWindow(ctk.CTkToplevel):
         self._caption(page, "Once a day, GLim asks GitHub whether a newer version has been "
                             "released. Only GLim's version number is sent.")
         self._end(page)
+
+    def _set_crossfade(self, seconds):
+        data = ffprefs.load()
+        data["crossfade"] = seconds
+        ffprefs.save(data)
 
     def _show_folder(self):
         chosen = fffolders.chosen_startup_folder()

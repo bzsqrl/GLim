@@ -32,6 +32,7 @@ Desktop app (Windows + macOS) that plays GLSL shaders live (ISF, Shadertoy, GLSL
 
 ## Key facts
 - Sliders are `fast_widgets.Scale`, a `tk.Canvas` drawn as Whorld's (round knob, track filled from the left end, or from 0 when the range spans 0) with ttk.Scale's calls (get, set, configure from_/to/length, cget, state, instate), so the parameter code treats it as one. It builds faster than the ttk slider it replaced.
+- Crossfade (Settings > General, `prefs.json` `"crossfade"` seconds, default 1): `_play_path` marks the next `load` as a playlist change; the outgoing previewers stay open as `_Crossfade`s (`_xf_small` for the window's picture, `fs["xf"]` for the output), play on their own clock and are mixed over the new frame (`Previewer.mix`) before Blackout and the senders, then closed inside `gpu()`. Opening a file, Analyze and recompiles cut.
 - Shader switches must not stall the picture: CustomTkinter's scrollbar forced a layout pass at every `set()` (120-290 ms per switch while the new sliders were laid out); `ctk_fixes` redraws it once when idle. Measure switches by the gaps between shown frames (`_show_small`, `fs["frames"]`), not by the time the switch's own code takes.
 - Never call `NSApplication.sharedApplication()` before Tk starts (`themes.system_appearance` runs at import): an NSApplication that isn't Tk's own subclass makes Tk 9 abort at launch.
 - Tk widgets must only be touched from the main thread. Background work hands results back with `after()` (polled from the main thread in `check_for_updates`).
