@@ -356,10 +356,20 @@ def system_appearance():
     if sys.platform == "darwin":
         try:
             import AppKit
-            app = AppKit.NSApplication.sharedApplication()
-            name = app.effectiveAppearance().bestMatchFromAppearancesWithNames_(
-                [AppKit.NSAppearanceNameAqua, AppKit.NSAppearanceNameDarkAqua])
-            mode = "dark" if name == AppKit.NSAppearanceNameDarkAqua else "light"
+            # Never NSApplication.sharedApplication() here: GLim reads its theme
+            # before Tk starts, and an NSApplication made first isn't Tk's own
+            # subclass, so Tk 9 then aborts at launch ("-[NSApplication
+            # macOSVersion]: unrecognized selector"). Once Tk's app is running
+            # (NSApp), ask it; before, the user's setting (AppleInterfaceStyle is
+            # "Dark" while dark, also under Auto).
+            app = AppKit.NSApp()
+            if app is not None:
+                name = app.effectiveAppearance().bestMatchFromAppearancesWithNames_(
+                    [AppKit.NSAppearanceNameAqua, AppKit.NSAppearanceNameDarkAqua])
+                mode = "dark" if name == AppKit.NSAppearanceNameDarkAqua else "light"
+            else:
+                style = AppKit.NSUserDefaults.standardUserDefaults().stringForKey_("AppleInterfaceStyle")
+                mode = "dark" if style and str(style).lower() == "dark" else "light"
             col = AppKit.NSColor.controlAccentColor().colorUsingColorSpace_(AppKit.NSColorSpace.sRGBColorSpace())
             accent = _hex((col.redComponent(), col.greenComponent(), col.blueComponent()))
             return mode, accent
