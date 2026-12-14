@@ -20,6 +20,7 @@ from glim import settings as S
 
 import fast_widgets as W
 import info_overlay as IO
+import midi_learn
 import swipe
 import theme as T
 
@@ -234,6 +235,9 @@ class EditorPanel(ctk.CTkFrame):
         self._bar_shown = None
         self._fps_shown = None
         self._fps_t = 0.0
+        # MIDI (midi_remote.py, set by the app) and MIDI Learn on screen (midi_learn.py)
+        self.midi = None
+        self.learn = midi_learn.LearnView(self)
         # The Info Overlay (View > Show Info Overlay, ?; info_overlay.py): off at launch
         self.info_on = False
         self._info_t = 0.0
@@ -370,7 +374,8 @@ class EditorPanel(ctk.CTkFrame):
             f"Pause (Shader › Pause, {K('⇧Space')}; Space with the pointer over the picture)."
             if self.playing else f"Paused: click to play (Shader › Pause, {K('⇧Space')}; "
             f"{K('⌥Space') if sys.platform == 'darwin' else 'Ctrl+Space'} steps a frame)."))
-        W.tip(ctk.CTkButton(inner, text="⟲", **small, command=self.restart),
+        self.btn_restart = ctk.CTkButton(inner, text="⟲", **small, command=self.restart)
+        W.tip(self.btn_restart,
               f"Restart: the shader's time and feedback from the beginning (Shader › Restart, "
               f"{K('⇧Delete')}; Delete with the pointer over the picture)."
               ).pack(side="left", padx=(4, 0))
@@ -480,6 +485,11 @@ class EditorPanel(ctk.CTkFrame):
         # bar's width never depends on what it says.
         self.lbl_bar = W.label(inner, "", fg=T.DIM, bg=_tk_bg(inner), anchor="w", width=1)
         self.lbl_bar.pack(side="left", fill="x", expand=True, padx=(10, 6))
+        # What MIDI Learn can pick here (the rest through the Shader menu and its keys)
+        for w, target in ((self.btn_blackout, "blackout"), (self.btn_play, "pause"),
+                          (self.btn_restart, "restart"), (self.btn_auto, "auto"),
+                          (self.lbl_place_cur, "previous"), (self.lbl_place_all, "next")):
+            self.learn.register(w, target)
 
     def _place_bar(self):
         self.bar.pack_forget()
@@ -585,7 +595,9 @@ class EditorPanel(ctk.CTkFrame):
 
     def _update_bar(self, now):
         """The bar's live parts: its text, the frame rate and Auto's line."""
-        if self._note and now - self._note[2] < NOTE_SECONDS:
+        if self.midi and self.midi.learning:
+            text, colour = self.midi.status, T.ACCENT
+        elif self._note and now - self._note[2] < NOTE_SECONDS:
             text, colour = self._note[0], self._note[1]
         elif self._changed and now - self._changed[2] < NOTE_SECONDS:
             text, colour = f"{self._changed[0]}   {self._changed[1]}", T.FG
@@ -955,6 +967,8 @@ class EditorPanel(ctk.CTkFrame):
         self._fs_near = near
         if not windowed:
             self.set_info(False)            # never full screen by accident (turned on there, it stays)
+            if self.midi:
+                self.midi.set_learning(False)       # as Whorld's
         try:
             with V.gpu():
                 view = V.OutputView(near, windowed=windowed)
@@ -1070,7 +1084,11 @@ class EditorPanel(ctk.CTkFrame):
             self.btn_fullscreen.configure(fg_color=fg, hover_color=hover)
 
     def _escape_output(self):
-        """Esc in GLim: the output window leaves fullscreen; plain fullscreen closes."""
+        """Esc in GLim: MIDI Learn ends; else the output window leaves fullscreen,
+        plain fullscreen closes."""
+        if self.midi and self.midi.learning:
+            self.midi.set_learning(False)
+            return
         if self._fs:
             from glim import validate as V
             with V.window_lock():
@@ -1270,6 +1288,10 @@ class EditorPanel(ctk.CTkFrame):
         name = self._KEY_NAMES.get(e.keysym)
         if name is None:
             return None
+        if name == "delete" and self.midi and self.midi.learning and not (
+                isinstance(self._focus(), self._TYPING_WIDGETS)):
+            self.midi.forget()              # MIDI Learn: the picked control's mapping goes
+            return "break"
         action = self.key_action(name, bool(e.state & 0x1), bool(e.state & self._CMD),
                                  bool(e.state & self._OPT), self._over_picture())
         if action is None:
@@ -1289,6 +1311,11 @@ class EditorPanel(ctk.CTkFrame):
         return "break"
 
     def do_action(self, action):
+        if self.midi and self.midi.learning:
+            from midi_remote import ACTIONS
+            if tuple(action) in ACTIONS:    # MIDI Learn: a menu item or key picks its control
+                self.midi.pick(ACTIONS[tuple(action)])
+                return
         kind, arg = action[0], (action[1] if len(action) > 1 else 0)
         if kind == "play":
             self.step_queue(arg)
@@ -1358,6 +1385,12 @@ class EditorPanel(ctk.CTkFrame):
         finally:
             self._fade_next = False
         return True
+
+    def play_slot(self, n):
+        """Play the queue's nth shader (MIDI: a pad on a queue place)."""
+        paths = self.get_playlist()
+        if 1 <= n <= len(paths):
+            self._play_path(paths[n - 1], paths)
 
     def step_queue(self, direction):
         """Load the previous / next shader in the queue that compiles into this tab
@@ -1800,6 +1833,8 @@ class EditorPanel(ctk.CTkFrame):
         full = bool(view.fullscreen)
         if full and not fs.get("was_full"):
             self.set_info(False)            # Ctrl+F in the output window, as plain full screen
+            if self.midi:
+                self.midi.set_learning(False)
         fs["was_full"] = full
         keys, view.keys = view.keys, []      # playlist keys pressed in the output window
         for name, shift, cmd, opt in keys:
@@ -2185,8 +2220,13 @@ class EditorPanel(ctk.CTkFrame):
         if not ir.params and not S.excluded_constants(self.settings):
             W.label(box, "No parameters.", fg=W.DIM, bg=self._params_bg).pack(pady=10)
             return
+        self.learn.clear_rows()
         for i, p in enumerate(ir.params):
+            first = len(self._remote)
             self._param_row(i, p)
+            if len(self._remote) > first:       # MIDI Learn: the row's values, by position
+                self.learn.register_row(box.winfo_children()[-1],
+                                        [f"param:{n}" for n in range(first + 1, len(self._remote) + 1)])
         if self._compact():         # one-line rows: names and controls only
             return
         # Constants the user chose to hide: listed so they can be re-exposed.

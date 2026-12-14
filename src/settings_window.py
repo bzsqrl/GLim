@@ -2,15 +2,17 @@
 right of the Log heading. Tabs follow Whorld's Settings, so the two apps keep
 the same things in the same places: General (the shader folder loaded at
 launch, update checks), Appearance (the sqrl theme, shared with Whorld) and
-Input (OSC remote control; Whorld keeps its OSC there too). Changes apply at once; there's
-no OK button."""
+Input (OSC remote control and MIDI; Whorld keeps both there too). Changes apply at once;
+there's no OK button."""
 import os
+import time
 import tkinter as tk
 from tkinter import colorchooser
 
 import customtkinter as ctk
 
 import fast_widgets as W
+import midi_remote
 import osc_remote
 import theme as T
 from glim import folders as fffolders
@@ -20,7 +22,8 @@ from glim import updates as ffupdates
 
 TABS = ("General", "Appearance", "Input")
 WIDTH = 520
-STATUS_MS = 1000            # how often the OSC status line is refreshed
+STATUS_MS = 1000            # how often the OSC and MIDI status lines are refreshed
+ALL_INPUTS = "All inputs"
 
 
 class SettingsWindow(ctk.CTkToplevel):
@@ -401,6 +404,7 @@ class SettingsWindow(ctk.CTkToplevel):
                             f"{osc_remote.PORT} and {osc_remote.FEEDBACK_PORT}: both can run "
                             "at once.")
         self.lbl_touchosc = self._caption(page, "")
+        self._build_midi(page)
         self._end(page)
         self._update_osc_widgets()
 
@@ -461,6 +465,91 @@ class SettingsWindow(ctk.CTkToplevel):
             colour = T.DIM
         self.lbl_status.configure(text=text, text_color=colour)
 
+    # ── MIDI ─────────────────────────────────────────────────────────────────
+
+    def _build_midi(self, page):
+        midi = self.app.midi
+        self._section(page, "MIDI")
+        row = ctk.CTkFrame(page, fg_color="transparent")
+        row.pack(fill="x", padx=16, pady=(4, 0))
+        ctk.CTkLabel(row, text="Input").pack(side="left")
+        self.midi_input = ctk.CTkOptionMenu(row, values=[ALL_INPUTS], width=260, command=self._midi_input_chosen)
+        self.midi_input.pack(side="left", padx=(12, 0))
+        self.btn_learn = ctk.CTkButton(row, text="MIDI Learn", width=100,
+                                       command=lambda: self.app.toggle_midi_learn())
+        self.btn_learn.pack(side="right")
+        W.tip(self.btn_learn, f"Click a control in GLim, then move a knob or press a pad "
+                              f"(View › MIDI Learn, {W.keys('⌥⌘L')}; Esc ends it).")
+        self.lbl_midi_status = self._caption(page, "")
+        self.midi_list = ctk.CTkScrollableFrame(page, height=130, fg_color=T.INSET)
+        self.midi_list.pack(fill="x", padx=16, pady=(8, 0))
+        foot = ctk.CTkFrame(page, fg_color="transparent")
+        foot.pack(fill="x", padx=16, pady=(6, 0))
+        self.btn_midi_clear = ctk.CTkButton(foot, text="Remove All", width=100, command=midi.remove_all)
+        self.btn_midi_clear.pack(side="right")
+        self._caption(page, "Knobs and pads for the Perform Bar's controls, the queue's places, and "
+                            "the playing shader's parameters by position: a knob learned on the third "
+                            "parameter moves the third parameter of whatever shader plays. Toggle: each "
+                            "press switches it, else it's on while held.")
+        self._midi_names = None
+        self.show_midi()
+
+    def _midi_input_chosen(self, choice):
+        self.app.midi.set_input("" if choice == ALL_INPUTS else choice)
+        self._show_midi_status()
+
+    def show_midi(self):
+        """The mapping list and learn button, as they are now."""
+        midi = self.app.midi
+        for w in self.midi_list.winfo_children():
+            w.destroy()
+        if not midi.mappings:
+            ctk.CTkLabel(self.midi_list, text="No mappings yet: click MIDI Learn.", text_color=T.DIM,
+                         font=T.ui(12)).pack(anchor="w", padx=6, pady=4)
+        for m in midi.mappings:
+            r = ctk.CTkFrame(self.midi_list, fg_color="transparent")
+            r.pack(fill="x", pady=1)
+            ctk.CTkLabel(r, text=midi_remote.input_text(m), font=T.mono(12), width=90,
+                         anchor="w").pack(side="left", padx=(6, 0))
+            ctk.CTkLabel(r, text=midi.target_name(m["target"]), anchor="w").pack(side="left", padx=(6, 0))
+            ctk.CTkButton(r, text="✕", width=26, height=22, fg_color="transparent", text_color=T.DIM,
+                          hover_color=T.BUTTON_HOVER, command=lambda m=m: midi.remove(m)).pack(side="right")
+            if midi.is_switch(m["target"]):
+                var = tk.BooleanVar(value=m["toggle"])
+                ctk.CTkCheckBox(r, text="Toggle", variable=var, width=70, font=T.ui(12),
+                                command=lambda m=m, v=var: midi.set_toggle(m, v.get())).pack(side="right")
+        self.btn_midi_clear.configure(state="normal" if midi.mappings else "disabled")
+        fg, hover = (T.ACCENT, T.ACCENT_HOVER) if midi.learning else (T.BUTTON, T.BUTTON_HOVER)
+        self.btn_learn.configure(fg_color=fg, hover_color=hover)
+        self._show_midi_status()
+
+    def _show_midi_status(self):
+        midi = self.app.midi
+        names = midi.names()
+        if names != self._midi_names:
+            self._midi_names = names
+            choices = [ALL_INPUTS] + names + ([midi.input] if midi.input and midi.input not in names else [])
+            self.midi_input.configure(values=choices)
+        self.midi_input.set(midi.input or ALL_INPUTS)
+        if midi.inputs.error:
+            text, colour = f"Not available: {midi.inputs.error}.", T.RED_TEXT
+        elif not names:
+            text, colour = "No MIDI inputs: connect a controller (it's found within a few seconds).", T.DIM
+        else:
+            errors = midi.inputs.open_errors
+            busy = [f"{n} ({why})" for n, why in errors.items() if not midi.input or n == midi.input]
+            if midi.input and midi.input not in names:
+                text, colour = f"{midi.input} isn't connected.", T.AMBER_TEXT
+            elif busy:
+                text, colour = "Can't open " + ", ".join(busy) + ".", T.AMBER_TEXT
+            else:
+                text, colour = (f"{len(names)} input{'s' if len(names) != 1 else ''}"
+                                if not midi.input else "Listening"), T.DIM
+            if midi.heard and time.monotonic() - midi.heard[1] < 10:
+                text += f" · heard {midi.heard[0]}"
+        self.lbl_midi_status.configure(text=text, text_color=colour)
+
     def _refresh_status(self):
         self._show_status()
+        self._show_midi_status()
         self._status_job = self.after(STATUS_MS, self._refresh_status)

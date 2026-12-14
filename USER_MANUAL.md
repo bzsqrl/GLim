@@ -12,6 +12,7 @@ GLim comes with 18 shaders you can use however you like. Shaders written by othe
 - **Spout / Syphon:** send it to Resolume, MadMapper, OBS, TouchDesigner and other apps on the same computer, at 1920×1080 and about 60 fps, GPU to GPU (Spout on Windows, Syphon on macOS).
 - **NDI®:** send it over the network to other computers, at 1080p or 720p and 30 fps.
 - **TouchOSC remote control:** run playback, the playlist, the slideshow, the outputs and the shader's parameters from a phone or tablet. Layouts for both are included.
+- **MIDI Learn:** map the knobs and pads of a MIDI controller to the shader's parameters, the Perform Bar and the queue, as in Whorld.
 - **Live parameters:** every parameter gets a slider, switch or menu that changes the shader as it plays; your settings are saved with the shader.
 
 All of these keep running as you switch shaders, so a queue of shaders can drive a whole show.
@@ -186,7 +187,7 @@ GLim's menus follow Whorld's, with the same names and keys (Windows: **Ctrl** fo
 - **File:** **Open Shader…** (**⌘O**, the **+** in Studio), **Save Settings** (**⌘S**, the parameters' values beside the shader), **Save Code As…** (**⇧⌘S**), **Add Shaders to Queue…** and **Add Folder to Queue…**, **Build FFGL Plugin** and **Export ISF…** (the shader in Studio), and **Show Shaders Folder** / **Show Exports Folder**. On Windows also **Settings…** (**Ctrl+,**) and **Exit**.
 - **Edit:** Undo, Redo, Cut, Copy, Paste, Delete and Select All, for the text field or code box you're typing in.
 - **Shader** (Whorld's Image menu): **Pause** (**⇧Space**), **Step** (**⌥Space**; Windows **Ctrl+Space**), **Restart** (**⇧Delete**, not while you type; or **Delete** with the pointer over the picture or in the output window, as Whorld's Clear), **Next Shader** / **Previous Shader** (**⌘↓** / **⌘↑**), **Random Shader** (**⌘/**), **Auto Advance** (**⇧⌘P**, the slideshow), **Blackout** (**⌘B**), the **Cue** menu (Go, Cue Next / Previous, ten at a time, First, Last and Random, with their keys in the names), and **Analyze** (**⌘Return**). A check mark shows what's on.
-- **View:** **Enter Full Screen** (**⌘F**), **Enter Full Screen on Other Display** (**⇧⌘F**; while full screen, on to the next display; only with more than one), **Detach** (**⌘D**: the output window, as double-clicking the picture; again to dock it), **Show Perform Bar** (**⌥⌘B**; remembered for next time), **Show Tips on Hover** (**⌥⌘I**; Windows **Ctrl+Alt+I**; remembered), **Show Info Overlay** (**?**, see below), and the outputs: **Syphon Output** (Windows: **Spout Output**), **NDI Output** and **NDI Size**. Syphon has no key: Whorld's ⇧⌘Y is also macOS's Make New Sticky Note, which GLim can't keep from running.
+- **View:** **Enter Full Screen** (**⌘F**), **Enter Full Screen on Other Display** (**⇧⌘F**; while full screen, on to the next display; only with more than one), **Detach** (**⌘D**: the output window, as double-clicking the picture; again to dock it), **Show Perform Bar** (**⌥⌘B**; remembered for next time), **Show Tips on Hover** (**⌥⌘I**; Windows **Ctrl+Alt+I**; remembered), **Show Info Overlay** (**?**, see below), **MIDI Learn** (**⌥⌘L**; Windows **Ctrl+Alt+L**; see *MIDI* below), and the outputs: **Syphon Output** (Windows: **Spout Output**), **NDI Output** and **NDI Size**. Syphon has no key: Whorld's ⇧⌘Y is also macOS's Make New Sticky Note, which GLim can't keep from running.
 - **Window:** Perform, Studio and Queue (**⌃⌘1** / **2** / **3**).
 - **Help:** GLim Help (the manual online; Windows **F1**), Report a Bug…, Request a Feature…; on Windows also Check for Updates… (on macOS it's in the GLim menu).
 
@@ -429,6 +430,22 @@ GLim sends its state to every address that has sent it a message in the last 30 
 
 
 ---
+
+## MIDI
+
+A MIDI controller's knobs, faders and pads can work GLim, as in Whorld. Plug it in (or connect it over the network or Bluetooth through the system's MIDI settings): GLim finds it within a couple of seconds. No driver or extra software is needed beyond what the controller itself needs.
+
+**To map a control:** choose **View → MIDI Learn** (**⌥⌘L**; Windows **Ctrl+Alt+L**). Everything MIDI can work is tinted. Click one, then move a knob or press a pad: they're mapped, and the control shows its input (*CC 21*, *Note 36*) in a small box. Click it again to learn another input in its place; press **Delete** to remove its mapping. **Esc** (or **⌥⌘L** again, or going full screen) ends learn mode. While it's on, clicks only pick and MIDI only learns: nothing changes. The Perform Bar says what's picked and what was mapped.
+
+What can be mapped:
+
+- **The shader's parameters, by position.** A knob learned on the third parameter moves the third parameter of whatever shader is playing, so one setup works across the whole queue. Parameters are numbered as in OSC: one number per value, so a colour takes four (R, G, B, A) and a point two (X, Y); click a colour's or a point's row again for its next value.
+- **The Perform Bar:** Blackout (the eye), Pause, Restart, Auto Advance (▶), and Previous / Next Shader (the place numbers). In learn mode the **Shader** menu's items and their keys pick theirs too: Next, Previous and Random Shader, Go, Cue Next and Cue Previous.
+- **Queue places:** click a row in the Playlist or the Queue tab, then press a pad: that pad plays the shader in that place.
+
+A knob or fader moves a parameter over its range (a note sets it by velocity); a switch is on past half way. Pads on switches (Blackout, Pause, Auto Advance, a parameter's switch) are on while held; tick **Toggle** in Settings to make each press switch them instead. Buttons act on a press.
+
+**Settings → Input → MIDI** lists the mappings (with **Toggle** and **✕** to remove one, and **Remove All**), chooses the input (**All inputs**, or one controller), and says what GLim last heard. The mappings are kept in GLim's settings, not with the shaders. On Windows, a MIDI input can be open in one app at a time: close it in other apps (or choose another input) if Settings says GLim can't open it.
 
 ## Troubleshooting
 

@@ -29,6 +29,7 @@ import fast_widgets as W                                               # noqa: E
 import swipe                                                           # noqa: E402
 import theme as T                                                      # noqa: E402
 from osc_remote import OscRemote                                       # noqa: E402
+from midi_remote import MidiRemote                                     # noqa: E402
 from settings_window import SettingsWindow                             # noqa: E402
 
 ctk_fixes.apply()       # before any widget exists: buttons that ignored some clicks
@@ -186,6 +187,13 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         # OSC remote control of the Studio tab (e.g. TouchOSC): on and its ports
         # in Settings > Input.
         self.osc = OscRemote(self, self.editor, self.log)
+        # MIDI remote control and MIDI Learn (View > MIDI Learn, ⌥⌘L), as Whorld's
+        self.midi = MidiRemote(self, self.editor, self.log)
+        self.editor.midi = self.midi
+        self.editor.learn.remote = self.midi
+        self.midi.on_change = self._midi_changed
+        self.editor.learn.register_tree(self.tree, self._queue_slot)
+        self.editor.learn.register_tree(self.perform_list, lambda iid: self._slot_of(iid))
         threading.excepthook = self._thread_exception
         swipe.install(self)                  # two-finger swipes on sliders (macOS)
         # Update checks (glim/updates.py): once a day, a few seconds after the
@@ -729,16 +737,17 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
 
         # Shader: Whorld's Image menu (the live controls, then the playlist)
         shader = tk.Menu(bar, tearoff=0)
-        check(shader, "Pause", "pause", ed._toggle_play, A("Space", shift=True, cmd=False))
+        act = lambda *a: (lambda: ed.do_action(a))      # MIDI Learn picks these instead
+        check(shader, "Pause", "pause", act("pause"), A("Space", shift=True, cmd=False))
         shader.add_command(label="Step", command=ed.step_frame,
                            accelerator=A("Space", opt=True, cmd=False) if mac else A("Space"))
-        shader.add_command(label="Restart", accelerator=A("Delete", shift=True, cmd=False), command=ed.restart)
+        shader.add_command(label="Restart", accelerator=A("Delete", shift=True, cmd=False), command=act("restart"))
         shader.add_separator()
-        shader.add_command(label="Next Shader", accelerator=A("Down"), command=lambda: ed.step_queue(1))
-        shader.add_command(label="Previous Shader", accelerator=A("Up"), command=lambda: ed.step_queue(-1))
-        shader.add_command(label="Random Shader", accelerator=A("/"), command=ed.play_random)
-        check(shader, "Auto Advance", "auto", ed._toggle_auto, A("P", shift=True))
-        check(shader, "Blackout", "blackout", ed.toggle_blackout, A("B"))
+        shader.add_command(label="Next Shader", accelerator=A("Down"), command=act("play", 1))
+        shader.add_command(label="Previous Shader", accelerator=A("Up"), command=act("play", -1))
+        shader.add_command(label="Random Shader", accelerator=A("/"), command=act("random"))
+        check(shader, "Auto Advance", "auto", act("auto"), A("P", shift=True))
+        check(shader, "Blackout", "blackout", act("blackout"), A("B"))
         cue = tk.Menu(shader, tearoff=0)
         opt = "⌥" if mac else "Alt+"
         cmd = "⌘" if mac else "Ctrl+"
@@ -769,6 +778,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         check(view, "Show Tips on Hover", "tips", self.toggle_tips, A("I", opt=True))
         # ? (Shift-/, EditorPanel.key, as Whorld's): Tk only shows it
         check(view, "Show Info Overlay", "info", ed.toggle_info, "?")
+        check(view, "MIDI Learn", "learn", self.toggle_midi_learn, A("L", opt=True))
         view.add_separator()
         sender = "Syphon" if mac else "Spout"
         # no key: ⇧⌘Y (Whorld's) is macOS's Make New Sticky Note, which Tk can't keep from running
@@ -819,7 +829,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
             full = bool(out_open and out.fullscreen)
             on = {"pause": not ed.playing, "auto": ed.auto, "blackout": ed.blacked_out,
                   "detach": out_open and out.windowed, "bar": ed.bar_shown, "tips": W.Tip.shown,
-                  "info": ed.info_on,
+                  "info": ed.info_on, "learn": self.midi.learning,
                   "spout": ed.send_on.get("spout", False), "ndi": ed.send_on.get("ndi", False)}
             for key, var in state.items():
                 var.set(bool(on.get(key)))
@@ -873,13 +883,17 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         if mac:
             # ⌥⌘I: Tk names the key by what Option makes of it (a dead key, unnamed),
             # so match the I key itself (macOS key code 34, in the top byte)
+            # ⌥⌘L (MIDI Learn) the same way: the L key is 37
             def tips_key(e):
-                if e.keycode >> 24 == 34 and e.state & 0x18 == 0x18 and not e.state & 0x1:
-                    self.toggle_tips()
-                    return "break"
+                if e.state & 0x18 == 0x18 and not e.state & 0x1:
+                    fn = {34: self.toggle_tips, 37: self.toggle_midi_learn}.get(e.keycode >> 24)
+                    if fn:
+                        fn()
+                        return "break"
             self.bind_all("<KeyPress>", tips_key, add="+")
         else:
             keys.append(("<Control-Alt-i>", self.toggle_tips))
+            keys.append(("<Control-Alt-l>", self.toggle_midi_learn))
         for seq, fn in keys:
             self.bind_all(seq, run(fn))
         if not mac:
@@ -899,6 +913,26 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
                 os.startfile(path)
         except OSError as e:
             self.log(f"Couldn't show {path}: {e}")
+
+    def toggle_midi_learn(self):
+        """View > MIDI Learn (⌥⌘L), as Whorld's: click a control, then move a knob."""
+        self.midi.set_learning(not self.midi.learning)
+
+    def _midi_changed(self):
+        self.editor.learn.refresh()
+        from settings_window import SettingsWindow
+        win = SettingsWindow._open
+        if win is not None and win.winfo_exists():
+            win.show_midi()
+
+    def _slot_of(self, path):
+        """MIDI Learn: a queue path's target (its place in the playlist)."""
+        paths = self._playlist()
+        return f"slot:{paths.index(path) + 1}" if path in paths else None
+
+    def _queue_slot(self, iid):
+        item = self._items_by_iid.get(iid)
+        return self._slot_of(item.path) if item else None
 
     def toggle_tips(self):
         """View > Show Tips on Hover (⌥⌘I), as Whorld's: kept for the next launch."""
@@ -1889,6 +1923,15 @@ def _selftest(shader, out_dir):
         lines.append("osc: ok")
     except Exception as e:
         lines.append(f"osc: {e}")
+    try:                                # MIDI: the system's MIDI answers (midi_io, through ctypes)
+        import midi_io
+        ins = midi_io.Inputs(lambda *msg: None)
+        if ins.error:
+            raise RuntimeError(ins.error)
+        lines.append(f"midi: ok ({len(ins.names())} inputs)")
+        ins.close()
+    except Exception as e:
+        lines.append(f"midi: {e}")
     try:                                # update check: GitHub answers over HTTPS (bundled certificates)
         releases = ffupdates.fetch()
         lines.append(f"updates: ok ({len(releases)} releases, newest {max(r.version for r in releases)})"
