@@ -1,6 +1,7 @@
 """Right-hand panel of the Studio tab: live preview, channel sources and
 the parameter editor. Edits are written into a settings dict (the shader's
 .glim.json); changes that alter the GLSL ask the app to recompile."""
+import collections
 import math
 import os
 import random
@@ -20,7 +21,13 @@ import swipe
 import theme as T
 
 PREVIEW_W, PREVIEW_H = 384, 216
+PERFORM_MAX_W = 768             # Perform's picture fills its space up to 768x432 (the user's choice:
+                                # a Tk image costs ~10 ms a frame of the main thread at that size)
+PARAMS_MIN_W = 300              # Perform: what the parameters keep beside the picture
 SMALL_FPS_WITH_OUTPUT = 10      # small preview rate while the output window draws the full one
+PERFORM_FPS_WITH_OUTPUT = 24    # ... and Perform's larger one
+NOTE_SECONDS = 5.0              # the Perform Bar shows a changed control (or a warning) this long
+AUTO_LENGTHS = (5, 10, 15, 30, 60, 120)     # right-click Auto: usual lengths, in seconds
 SMALL_FPS_SENDING = 30          # ... and while only Spout / Syphon / NDI is (no window), as without output
 AUTO_SECONDS = 10.0             # slideshow: default time each queue shader shows
 BLACKOUT_FADE_S = 1.0           # Blackout fades to black and back over this, as Whorld's
@@ -151,6 +158,18 @@ class EditorPanel(ctk.CTkFrame):
         self.gpu_live = False               # Live: time the preview (at 1080p) or the output, continuously
         self._remote = []                   # RemoteControl per parameter value (remote_controls)
         self._live_visible = False          # main thread → Live's measuring thread: the preview is showing
+        # Perform (the view): a large picture, the Perform Bar under it, narrow
+        # parameters. Studio: the small picture, the bar along the bottom.
+        self.perform = False
+        self.pw, self.ph = PREVIEW_W, PREVIEW_H     # the picture's size now
+        self._fit_job = None
+        self._bar_under = True              # Perform: the bar under the picture (else along the bottom)
+        self._changed = None                # (control, value, when): the bar shows it a while
+        self._note = None                   # (text, colour, when): a warning the bar shows a while
+        self._queue_text = ""               # the place in the playlist, in full (OSC /glim/queue)
+        self._bar_shown = None
+        self._fps_shown = None
+        self._fps_t = 0.0
 
         # Two columns: preview + channels on the left, parameters on the right.
         left = ctk.CTkFrame(self, fg_color="transparent")
@@ -162,31 +181,19 @@ class EditorPanel(ctk.CTkFrame):
         preview_hdr = ctk.CTkFrame(left, fg_color="transparent")
         preview_hdr.pack(fill="x", padx=8, pady=(8, 2))
         T.section(preview_hdr, "Preview").pack(side="left")
-        self.lbl_name = ctk.CTkLabel(preview_hdr, text="", font=T.ui(12), text_color=T.DIM)
-        self.lbl_name.pack(side="right")
+        self._preview_hdr = preview_hdr
         self.preview = tk.Label(left, bg="#000000", width=PREVIEW_W, height=PREVIEW_H,
                                 highlightthickness=1, highlightbackground=T.BORDER)
         self.preview.pack(padx=8, pady=(0, 6))
-        transport = ctk.CTkFrame(left, fg_color="transparent")
-        transport.pack(fill="x", padx=8)
-        # The eye: Blackout (⌘B), red while the picture is faded out (as Whorld's Perform Bar).
-        self._eye_images = {kind: _eye_image(kind) for kind in ("open", "shut")}
-        self.btn_blackout = ctk.CTkButton(transport, text="", image=self._eye_images["open"], width=36,
-                                          command=toggle_command(self.toggle_blackout))
-        self.btn_blackout.pack(side="left", padx=(0, 10))
-        self.btn_play = ctk.CTkButton(transport, text="⏸", width=36, command=toggle_command(self._toggle_play))
-        self.btn_play.pack(side="left")
-        ctk.CTkButton(transport, text="⟲", width=36, command=self.restart).pack(side="left", padx=4)
-        # ⧉ (a window over a window): the output window; ⛶: fullscreen.
-        self.btn_output = ctk.CTkButton(transport, text="⧉", width=36, command=toggle_command(self.open_output_window))
-        self.btn_output.pack(side="left")
-        self.btn_fullscreen = ctk.CTkButton(transport, text="⛶", width=36,
-                                            command=toggle_command(self._toggle_fullscreen))
-        self.btn_fullscreen.pack(side="left", padx=(4, 0))
-        self._output_btn_colors = (self.btn_output.cget("fg_color"), self.btn_output.cget("hover_color"))
-        self._output_btn_open = False
-        self._fullscreen_btn_on = False
+        self._left, self._right = left, right
         self.preview.bind("<Double-Button-1>", lambda e: self._toggle_fullscreen())
+        # The time, and the input of an effect, in the header (Studio only)
+        self.lbl_time = ctk.CTkLabel(preview_hdr, text="", width=70, anchor="e", font=T.mono(12),
+                                     text_color=T.DIM)
+        self.lbl_time.pack(side="right")
+        self.input_menu = ctk.CTkOptionMenu(preview_hdr, values=["Test pattern", "Load image…"],
+                                            width=130, command=self._input_choice)
+        self._build_bar()
         # Esc in GLim also leaves fullscreen (e.g. with the output on another monitor).
         top = self.winfo_toplevel()
         top.bind("<Escape>", lambda e: self._escape_output(), add="+")
@@ -202,60 +209,14 @@ class EditorPanel(ctk.CTkFrame):
         top.bind("<KeyRelease>", lambda e: self._held_keys.discard(e.keysym), add="+")
         top.bind("<FocusOut>", lambda e: self._held_keys.clear(), add="+")
         top.bind_all("<Button-1>", self._release_focus, add="+")
-        self.lbl_time = ctk.CTkLabel(transport, text="", width=70, anchor="w", font=T.mono(12),
-                                     text_color=T.DIM)
-        self.lbl_time.pack(side="left", padx=4)
-        # Sending to other apps (see "Spout / Syphon / NDI" below): all off at start.
-        from glim import validate as V
-        send_row = ctk.CTkFrame(left, fg_color="transparent")
-        send_row.pack(fill="x", padx=8, pady=(6, 0))
-        self.send_buttons = {}
-        if V.SENDER_KIND:
-            self.send_buttons["spout"] = ctk.CTkButton(
-                send_row, text=self._send_label("spout"), width=60,
-                command=toggle_command(lambda: self.toggle_sending("spout")))
-            self.send_buttons["spout"].pack(side="left", padx=(0, 12))
-        # NDI and its size menu share an outline, apart from Spout / Syphon: the
-        # size is NDI's alone (Spout / Syphon always send 1920x1080).
-        ndi_group = ctk.CTkFrame(send_row, fg_color=T.ROW, border_width=1,
-                                 border_color=T.BORDER_STRONG, corner_radius=8)
-        ndi_group.pack(side="left")
-        self.send_buttons["ndi"] = ctk.CTkButton(
-            ndi_group, text=self._send_label("ndi"), width=50,
-            command=toggle_command(lambda: self.toggle_sending("ndi")))
-        self.send_buttons["ndi"].pack(side="left", padx=(3, 2), pady=3)
-        self.ndi_size_menu = ctk.CTkOptionMenu(ndi_group, values=list(V.NDI_SIZES), width=80,
-                                               fg_color=T.ROW, button_color=T.ROW,
-                                               command=self._ndi_size_choice)
-        self.ndi_size_menu.set(self.ndi_size)
-        self.ndi_size_menu.pack(side="left", padx=(0, 3), pady=3)
-        self.input_menu = ctk.CTkOptionMenu(transport, values=["Test pattern", "Load image…"],
-                                            width=130, command=self._input_choice)
-        self.input_menu.pack(side="right")
-        # Previous / next shader in the queue: ↑ / ↓, as their keys (see "Playlist keys").
-        queue_nav = ctk.CTkFrame(left, fg_color="transparent")
-        queue_nav.pack(fill="x", padx=8, pady=(6, 0))
-        ctk.CTkButton(queue_nav, text="↑", width=36, command=lambda: self.step_queue(-1)).pack(side="left")
-        ctk.CTkButton(queue_nav, text="↓", width=36, command=lambda: self.step_queue(1)).pack(side="left", padx=4)
-        # Slideshow: Auto steps to the next shader every N seconds, looping the queue.
-        self.btn_auto = ctk.CTkButton(queue_nav, text="Auto", width=50, command=toggle_command(self._toggle_auto))
-        self.btn_auto.pack(side="left")
-        self._auto_btn_colors = (self.btn_auto.cget("fg_color"), self.btn_auto.cget("hover_color"))
-        self.auto_seconds = AUTO_SECONDS
-        self.entry_auto = ctk.CTkEntry(queue_nav, width=46, justify="right")
-        self.entry_auto.insert(0, self._fmt_seconds(self.auto_seconds))
-        self.entry_auto.pack(side="left", padx=(4, 0))
-        self.entry_auto.bind("<Return>", self._apply_auto_seconds)
-        self.entry_auto.bind("<KP_Enter>", self._apply_auto_seconds)
-        self.entry_auto.bind("<FocusOut>", self._apply_auto_seconds)
-        ctk.CTkLabel(queue_nav, text="s", text_color=T.DIM).pack(side="left", padx=(2, 0))
         self.auto = False
         self._auto_elapsed = 0.0                # seconds the current shader has shown (while playing)
-        self.lbl_queue = ctk.CTkLabel(queue_nav, text="", anchor="w", font=T.ui(12), text_color=T.DIM)
-        self.lbl_queue.pack(side="left", padx=6)
+        # Studio's extras under the picture (hidden in Perform)
+        self._studio_extras = extras = ctk.CTkFrame(left, fg_color="transparent")
+        extras.pack(fill="x")
         # GPU load of the loaded shader (see "GPU load" below).
-        W.frame(left, bg=T.LINE, height=1).pack(fill="x", padx=8, pady=(12, 0))
-        gpu_row = ctk.CTkFrame(left, fg_color="transparent")
+        W.frame(extras, bg=T.LINE, height=1).pack(fill="x", padx=8, pady=(12, 0))
+        gpu_row = ctk.CTkFrame(extras, fg_color="transparent")
         gpu_row.pack(fill="x", padx=8, pady=(8, 0))
         bg = _tk_bg(gpu_row)
         T.section(gpu_row, "GPU").pack(side="left")
@@ -268,20 +229,23 @@ class EditorPanel(ctk.CTkFrame):
         self.btn_gpu_live = ctk.CTkButton(gpu_row, text="Live", width=50, fg_color=self._gpu_btn_colors[0],
                                           hover_color=self._gpu_btn_colors[1], command=toggle_command(self.toggle_gpu_live))
         self.btn_gpu_live.pack(side="right")
-        self.lbl_gpu_detail = W.label(left, "", fg=W.DIM, bg=bg, anchor="w")
+        self.lbl_gpu_detail = W.label(extras, "", fg=W.DIM, bg=bg, anchor="w")
         self.lbl_gpu_detail.pack(fill="x", padx=8)
 
         # ── Channels (Shadertoy) ──
-        self.channel_frame = ctk.CTkFrame(left, fg_color="transparent")
+        self.channel_frame = ctk.CTkFrame(extras, fg_color="transparent")
         self.channel_frame.pack(fill="x", padx=8, pady=(6, 0))
 
         # ── Parameters ──
         hdr = ctk.CTkFrame(right, fg_color="transparent")
         hdr.pack(fill="x", padx=8, pady=(8, 0))
         T.section(hdr, "Parameters").pack(side="left")
-        ctk.CTkButton(hdr, text="Save settings", width=110, fg_color=T.ACCENT, hover_color=T.ACCENT_HOVER,
-                      command=self.save).pack(side="right")
-        ctk.CTkButton(hdr, text="Reset", width=60, command=self.reset_settings).pack(side="right", padx=6)
+        self._params_buttons = [
+            ctk.CTkButton(hdr, text="Save settings", width=110, fg_color=T.ACCENT, hover_color=T.ACCENT_HOVER,
+                          command=self.save),
+            ctk.CTkButton(hdr, text="Reset", width=60, command=self.reset_settings)]
+        self._params_buttons[0].pack(side="right")
+        self._params_buttons[1].pack(side="right", padx=6)
         self.params_frame = ctk.CTkScrollableFrame(right, fg_color=T.INSET)
         self.params_frame.pack(fill="both", expand=True, padx=8, pady=(4, 8))
         self._params_bg = _tk_bg(self.params_frame)
@@ -289,7 +253,243 @@ class EditorPanel(ctk.CTkFrame):
                                       text_color=T.DIM)
         self.lbl_empty.pack(pady=10)
 
+        self._place_bar()
+        self.bind("<Configure>", lambda e: self._fit_soon(), add="+")
         self.after(100, self._tick)
+
+    # ── The Perform Bar ──────────────────────────────────────────────────────
+    # As Whorld's: one thin row of the live controls, from the left: the eye
+    # (Blackout), pause and restart, the output's frame rate, the shader playing
+    # (or for a few seconds the control just changed, or a warning), the place in
+    # the playlist (click the left number for the previous shader, the right for
+    # the next), Auto (the slideshow; its line fills toward the next shader;
+    # right-click for a length) and its seconds, then the outputs: Spout / Syphon,
+    # NDI, the output window and fullscreen. Under the picture in Perform; along
+    # the bottom in Studio, whose picture is too narrow for it.
+
+    def _build_bar(self):
+        from glim import validate as V
+        bar = self.bar = ctk.CTkFrame(self, fg_color=T.ROW, border_width=1, border_color=T.BORDER,
+                                      corner_radius=8)
+        inner = ctk.CTkFrame(bar, fg_color="transparent")
+        inner.pack(fill="x", padx=4, pady=4)
+        small = dict(width=32, height=28)
+        # The eye: Blackout (⌘B), red while the picture is faded out (as Whorld's Perform Bar).
+        self._eye_images = {kind: _eye_image(kind) for kind in ("open", "shut")}
+        self.btn_blackout = ctk.CTkButton(inner, text="", image=self._eye_images["open"], **small,
+                                          command=toggle_command(self.toggle_blackout))
+        self.btn_blackout.pack(side="left")
+        self.btn_play = ctk.CTkButton(inner, text="⏸", **small, command=toggle_command(self._toggle_play))
+        self.btn_play.pack(side="left", padx=(6, 0))
+        ctk.CTkButton(inner, text="⟲", **small, command=self.restart).pack(side="left", padx=(4, 0))
+        self.lbl_fps = ctk.CTkLabel(inner, text="– fps", width=58, anchor="e", font=T.mono(12),
+                                    text_color=T.MUTED)
+        self.lbl_fps.pack(side="left", padx=(6, 0))
+        # The outputs, at the right end
+        right = ctk.CTkFrame(inner, fg_color="transparent")
+        right.pack(side="right")
+        self.send_buttons = {}
+        if V.SENDER_KIND:
+            self.send_buttons["spout"] = ctk.CTkButton(
+                right, text=self._send_label("spout"), width=60, height=28,
+                command=toggle_command(lambda: self.toggle_sending("spout")))
+            self.send_buttons["spout"].pack(side="left", padx=(0, 6))
+        # NDI and its size menu share an outline, apart from Spout / Syphon: the
+        # size is NDI's alone (Spout / Syphon always send 1920x1080).
+        ndi_group = ctk.CTkFrame(right, fg_color=T.ROW, border_width=1,
+                                 border_color=T.BORDER_STRONG, corner_radius=8)
+        ndi_group.pack(side="left")
+        self.send_buttons["ndi"] = ctk.CTkButton(
+            ndi_group, text=self._send_label("ndi"), width=44, height=24,
+            command=toggle_command(lambda: self.toggle_sending("ndi")))
+        self.send_buttons["ndi"].pack(side="left", padx=(2, 1), pady=2)
+        self.ndi_size_menu = ctk.CTkOptionMenu(ndi_group, values=list(V.NDI_SIZES), width=74, height=24,
+                                               fg_color=T.ROW, button_color=T.ROW,
+                                               command=self._ndi_size_choice)
+        self.ndi_size_menu.set(self.ndi_size)
+        self.ndi_size_menu.pack(side="left", padx=(0, 2), pady=2)
+        # ⧉ (a window over a window): the output window; ⛶: fullscreen.
+        self.btn_output = ctk.CTkButton(right, text="⧉", **small, command=toggle_command(self.open_output_window))
+        self.btn_output.pack(side="left", padx=(6, 0))
+        self.btn_fullscreen = ctk.CTkButton(right, text="⛶", **small,
+                                            command=toggle_command(self._toggle_fullscreen))
+        self.btn_fullscreen.pack(side="left", padx=(4, 0))
+        self._output_btn_colors = (self.btn_output.cget("fg_color"), self.btn_output.cget("hover_color"))
+        self._output_btn_open = False
+        self._fullscreen_btn_on = False
+        # Slideshow: Auto steps to the next shader every N seconds, looping the queue.
+        auto = ctk.CTkFrame(inner, fg_color="transparent")
+        auto.pack(side="right", padx=(0, 10))
+        auto_col = ctk.CTkFrame(auto, fg_color="transparent")
+        auto_col.pack(side="left")
+        self.btn_auto = ctk.CTkButton(auto_col, text="Auto", width=50, height=25,
+                                      command=toggle_command(self._toggle_auto))
+        self.btn_auto.pack()
+        self.auto_line = tk.Canvas(auto_col, width=W.px(50), height=3, bg=_tk_bg(auto_col),
+                                   highlightthickness=0, bd=0)
+        self.auto_line.pack(fill="x")
+        self._auto_line = self.auto_line.create_rectangle(0, 0, 0, 3, fill=T.ACCENT, width=0)
+        self._auto_btn_colors = (self.btn_auto.cget("fg_color"), self.btn_auto.cget("hover_color"))
+        self._auto_menu = tk.Menu(self, tearoff=0)
+        for s in AUTO_LENGTHS:
+            self._auto_menu.add_command(label=f"{s} seconds", command=lambda s=s: self.set_auto_seconds(s))
+        for widget in (self.btn_auto, self.btn_auto._canvas, self.btn_auto._text_label):
+            for event in ("<Button-2>", "<Button-3>") if sys.platform == "darwin" else ("<Button-3>",):
+                widget.bind(event, lambda e: self._auto_menu.tk_popup(e.x_root, e.y_root), add="+")
+        self.auto_seconds = AUTO_SECONDS
+        self.entry_auto = ctk.CTkEntry(auto, width=42, height=26, justify="right")
+        self.entry_auto.insert(0, self._fmt_seconds(self.auto_seconds))
+        self.entry_auto.pack(side="left", padx=(4, 0))
+        self.entry_auto.bind("<Return>", self._apply_auto_seconds)
+        self.entry_auto.bind("<KP_Enter>", self._apply_auto_seconds)
+        self.entry_auto.bind("<FocusOut>", self._apply_auto_seconds)
+        ctk.CTkLabel(auto, text="s", text_color=T.DIM).pack(side="left", padx=(2, 0))
+        # The place in the playlist: 12 / 18 (click 12: previous, 18: next), and the cue
+        place = ctk.CTkFrame(inner, fg_color="transparent")
+        place.pack(side="right", padx=(0, 10))
+        self.lbl_cue = ctk.CTkLabel(place, text="", font=T.ui(12), text_color=T.DIM)
+        self.lbl_cue.pack(side="right", padx=(6, 0))
+        self.lbl_place_all = ctk.CTkLabel(place, text="0", font=T.mono(13), cursor="hand2")
+        self.lbl_place_all.pack(side="right")
+        ctk.CTkLabel(place, text=" / ", font=T.mono(13), text_color=T.DIM).pack(side="right")
+        self.lbl_place_cur = ctk.CTkLabel(place, text="–", font=T.mono(13), cursor="hand2")
+        self.lbl_place_cur.pack(side="right")
+        self.lbl_place_cur.bind("<Button-1>", lambda e: self.step_queue(-1))
+        self.lbl_place_all.bind("<Button-1>", lambda e: self.step_queue(1))
+        # The shader playing, or the control just changed (fills what's left)
+        # width=1 (character): it fills what's left and clips a long text, so the
+        # bar's width never depends on what it says.
+        self.lbl_bar = W.label(inner, "", fg=T.DIM, bg=_tk_bg(inner), anchor="w", width=1)
+        self.lbl_bar.pack(side="left", fill="x", expand=True, padx=(10, 6))
+
+    def _place_bar(self):
+        self.bar.pack_forget()
+        if self.perform and self._bar_under:
+            self.bar.pack(in_=self._left, after=self.preview, fill="x", padx=8, pady=(0, 6))
+        else:
+            self.bar.pack(side="bottom", fill="x", padx=10, pady=(0, 6), before=self._left)
+
+    def set_perform(self, on):
+        """Perform's layout (on) or Studio's."""
+        on = bool(on)
+        if on == self.perform:
+            return
+        self.perform = on
+        if on:
+            self._preview_hdr.pack_forget()
+            self._studio_extras.pack_forget()
+            for b in self._params_buttons:
+                b.pack_forget()
+        else:
+            self._preview_hdr.pack(fill="x", padx=8, pady=(8, 2), before=self.preview)
+            self._studio_extras.pack(fill="x")
+            self._params_buttons[0].pack(side="right")
+            self._params_buttons[1].pack(side="right", padx=6)
+        self.preview.pack_configure(pady=(8 if on else 0, 6))
+        # No outline round Perform's picture: on macOS, Tk draws a Label's highlight
+        # wrongly round a large, often-changing image (thin dark lines across it).
+        self.preview.configure(highlightthickness=0 if on else 1)
+        self._place_bar()
+        if self.res:
+            self._build_params()            # narrow rows in Perform
+        if on:
+            self._fit_soon()
+        else:
+            self._set_preview_size(PREVIEW_W, PREVIEW_H)
+
+    def _fit_soon(self):
+        if self.perform and not self._fit_job:
+            self._fit_job = self.after(120, self._fit_picture)
+
+    def _fit_picture(self):
+        """Perform: the largest 16:9 picture that fits beside the parameters and
+        above the bar, up to PERFORM_MAX_W."""
+        self._fit_job = None
+        if not self.perform:
+            return
+        w_avail = self.winfo_width() - W.px(PARAMS_MIN_W) - 40
+        h_avail = self.winfo_height() - self.bar.winfo_reqheight() - 40
+        w = min(PERFORM_MAX_W, w_avail, int(h_avail * 16 / 9))
+        w = max(PREVIEW_W, w - w % 16)
+        self._set_preview_size(w, w * 9 // 16)
+        # Under the picture if it fits there beside the parameters (as Whorld's);
+        # in a small window, along the bottom, so the parameters keep their room.
+        under = self.bar.winfo_reqwidth() + 16 <= w_avail
+        if under != self._bar_under:
+            self._bar_under = under
+            self._place_bar()
+
+    def _set_preview_size(self, w, h):
+        if (w, h) == (self.pw, self.ph):
+            return
+        self.pw, self.ph = w, h
+        # A black image of the new size at once: with no image, a Label reads width
+        # and height as characters, and would ask for a huge area meanwhile.
+        self._photo = ImageTk.PhotoImage(Image.new("RGB", (w, h), (0, 0, 0)))
+        self.preview.configure(image=self._photo, width=w, height=h)
+        if self.previewer:
+            from glim import validate as V
+            with V.gpu():
+                self.previewer.resize(w, h)
+
+    def _small_fps(self):
+        return PERFORM_FPS_WITH_OUTPUT if self.perform else SMALL_FPS_WITH_OUTPUT
+
+    def flash(self, text, colour):
+        """Show a warning in the bar for NOTE_SECONDS (the Log is hidden in Perform)."""
+        self._note = (text, colour, time.perf_counter())
+
+    @staticmethod
+    def _fmt_value(p, v):
+        if isinstance(v, bool) or p.kind in ("bool", "mouseclick"):
+            return "on" if v else "off"
+        if p.kind == "long" and v in p.values:
+            return p.labels[p.values.index(v)]
+        if isinstance(v, (list, tuple)):
+            return ", ".join(f"{x:.2f}" for x in v)
+        if p.kind == "int":
+            return str(int(round(v)))
+        if isinstance(v, (int, float)):
+            return f"{v:.3f}"
+        return str(v)
+
+    def _update_bar(self, now):
+        """The bar's live parts: its text, the frame rate and Auto's line."""
+        if self._note and now - self._note[2] < NOTE_SECONDS:
+            text, colour = self._note[0], self._note[1]
+        elif self._changed and now - self._changed[2] < NOTE_SECONDS:
+            text, colour = f"{self._changed[0]}   {self._changed[1]}", T.FG
+        else:
+            name = os.path.splitext(os.path.basename(self.shader_path))[0] if self.shader_path else (
+                "(pasted code)" if self.res else "no shader")
+            text, colour = name, T.DIM
+        if (text, colour) != self._bar_shown:
+            self._bar_shown = (text, colour)
+            self.lbl_bar.configure(text=text, fg=colour)
+        frac = min(self._auto_elapsed / self.auto_seconds, 1.0) if self.auto and self.auto_seconds else 0.0
+        self.auto_line.coords(self._auto_line, 0, 0, self.auto_line.winfo_width() * frac, 3)
+        if now - self._fps_t >= 0.25:
+            self._fps_t = now
+            self._update_fps(now)
+
+    def _update_fps(self, now):
+        """The output's frames in the last second; amber when frames were late in
+        it (a gap over 1.5 times the usual one), as Whorld's turns orange when
+        refreshes were missed. Not the display's rate: on a 120 Hz display the
+        output may run steadily at 60."""
+        fs = self._fs
+        if not fs:
+            shown = ("– fps", T.MUTED)
+        else:
+            frames = [t for t in list(fs.get("frames") or []) if now - t <= 3.0]
+            recent = [t for t in frames if now - t <= 1.0]
+            gaps = sorted(b - a for a, b in zip(frames, frames[1:]))
+            usual = gaps[len(gaps) // 2] if gaps else 0.0
+            late = usual and any(b - a > 1.5 * usual for a, b in zip(recent, recent[1:]))
+            shown = (f"{len(recent)} fps", T.AMBER_TEXT if late else T.FG)
+        if shown != self._fps_shown:
+            self._fps_shown = shown
+            self.lbl_fps.configure(text=shown[0], text_color=shown[1])
 
     # ── Loading ──────────────────────────────────────────────────────────────
     def load(self, res, settings, shader_path, keep_time=False):
@@ -299,8 +499,6 @@ class EditorPanel(ctk.CTkFrame):
         self.shader_path = shader_path
         if shader_path and shader_path == self.cue_path:
             self.cue_path = self._playlist_neighbour(shader_path, 1)   # played: the cue moves on
-        self.lbl_name.configure(text=os.path.splitext(os.path.basename(shader_path))[0]
-                                if shader_path else "")
         self._close_previewer()
         if not keep_time:
             self.sim_time = 0.0
@@ -311,7 +509,7 @@ class EditorPanel(ctk.CTkFrame):
         self._build_channels()
         self._build_params()
         if res.ir.kind in ("effect", "mixer"):
-            self.input_menu.pack(side="right")
+            self.input_menu.pack(side="right", padx=(0, 6), before=self.lbl_time)
         else:
             self.input_menu.pack_forget()
         self._auto_elapsed = 0.0            # the slideshow times each shader from its load
@@ -322,7 +520,7 @@ class EditorPanel(ctk.CTkFrame):
         try:
             from glim import validate as V
             with V.gpu():
-                self.previewer = V.Previewer(self.res.ir, self.res.ffgl_glsl, PREVIEW_W, PREVIEW_H)
+                self.previewer = V.Previewer(self.res.ir, self.res.ffgl_glsl, self.pw, self.ph)
                 if self._input_image:
                     w, h, px = self._input_image
                     self.previewer.set_input_image(w, h, px, 0)
@@ -490,7 +688,8 @@ class EditorPanel(ctk.CTkFrame):
             pv.values = self.previewer.values     # same dict: slider moves show up live
             stop = threading.Event()
             self._fs = {"view": view, "pv": pv, "res": self.res, "path": self.shader_path,
-                        "stop": stop, "error": None, "timer": timer, "senders": {}}
+                        "stop": stop, "error": None, "timer": timer, "senders": {},
+                        "frames": collections.deque(maxlen=480)}
             for kind in [k for k, on in self.send_on.items() if on]:
                 self._open_sender(kind)
                 if not self._fs:                  # it failed, with no window to keep open
@@ -889,14 +1088,21 @@ class EditorPanel(ctk.CTkFrame):
             text = f"{paths.index(cur) + 1} / {len(paths)}"
         else:
             text = f"not in queue ({len(paths)})"
+        place = (str(paths.index(cur) + 1) if cur else "–", str(len(paths)))
+        cue = ""
         if cued:
             name = os.path.splitext(os.path.basename(cued))[0]
             text += f" · cued {paths.index(cued) + 1} · {name if len(name) <= 24 else name[:23] + '…'}"
+            cue = f"▷ {paths.index(cued) + 1}"
         if self.auto and paths:
             left = max(0, math.ceil(self.auto_seconds - self._auto_elapsed))
             text += f" · next in {left}s" if self.playing else " · paused"
-        if text != self.lbl_queue.cget("text"):
-            self.lbl_queue.configure(text=text)
+        self._queue_text = text
+        if place != (self.lbl_place_cur.cget("text"), self.lbl_place_all.cget("text")):
+            self.lbl_place_cur.configure(text=place[0])
+            self.lbl_place_all.configure(text=place[1])
+        if cue != self.lbl_cue.cget("text"):
+            self.lbl_cue.configure(text=cue)
         if (cur, cued) != self._marks:
             self._marks = (cur, cued)
             if self.on_marks:
@@ -922,7 +1128,7 @@ class EditorPanel(ctk.CTkFrame):
                 "spout": self.send_on["spout"], "ndi": self.send_on["ndi"], "ndi_size": self.ndi_size,
                 "blackout": self.blacked_out,
                 "sender": V.SENDER_KIND or "", "shader": shader,
-                "queue": self.lbl_queue.cget("text"), "time": self.sim_time, "cue": self._cue_text()}
+                "queue": self._queue_text, "time": self.sim_time, "cue": self._cue_text()}
 
     def _cue_text(self):
         """The cue for OSC: "7 · lavaOrbs", or "" with none (or the shader playing cued)."""
@@ -1107,6 +1313,7 @@ class EditorPanel(ctk.CTkFrame):
             self._update_queue_label()
         self._update_output_button()               # the output can also close from its own window
         self._tick_auto(dt)
+        self._update_bar(now)
         if self._fs:
             # The output draws itself on its own thread (and advances the clock), along
             # with the small preview at a lower rate (SMALL_FPS_WITH_OUTPUT); here: its
@@ -1134,21 +1341,24 @@ class EditorPanel(ctk.CTkFrame):
             with V.gpu():
                 self.previewer.render_frame(self.sim_time, step * speed)
                 self.previewer.fade(self.blackout_level())
-                px = self.previewer.read()
+                px = (self.previewer.width, self.previewer.height, self.previewer.read())
         except Exception as e:
             self.log(f"Preview stopped: {e}")
             self._close_previewer()
             return
         self._show_small(px)
 
-    def _show_small(self, px):
+    def _show_small(self, frame):
+        w, h, px = frame
+        if (w, h) != (self.pw, self.ph):
+            return                          # drawn before a resize
         try:
-            img = Image.frombytes("RGBA", (PREVIEW_W, PREVIEW_H), px).transpose(Image.FLIP_TOP_BOTTOM)
+            img = Image.frombytes("RGBA", (w, h), px).transpose(Image.FLIP_TOP_BOTTOM)
             bg = Image.new("RGBA", img.size, (24, 24, 24, 255))   # show transparency as dark grey
             img = Image.alpha_composite(bg, img).convert("RGB")
             if self._photo is None:
                 self._photo = ImageTk.PhotoImage(img)
-                self.preview.configure(image=self._photo, width=PREVIEW_W, height=PREVIEW_H)
+                self.preview.configure(image=self._photo, width=w, height=h)
             else:
                 self._photo.paste(img)
             self.lbl_time.configure(text=f"{self.sim_time:6.1f}s")
@@ -1167,7 +1377,7 @@ class EditorPanel(ctk.CTkFrame):
                           if p.kind == "speed"), 1.0)      # pv's own params (self.res may be newer)
             pv.render_frame(self.sim_time, dt * speed if self.playing else 0.0)
             pv.fade(self.blackout_level())
-            fs["small_px"] = pv.read()
+            fs["small_px"] = (pv.width, pv.height, pv.read())
         except Exception:
             self._small_visible = False
 
@@ -1265,6 +1475,7 @@ class EditorPanel(ctk.CTkFrame):
                             fs["gpu"] = (fs["timer"].ms, (pv.width, pv.height))
                         pv.fade(self.blackout_level())
                         view.show(pv)          # vsync in the swap paces this loop
+                        fs["frames"].append(start)     # the Perform Bar's frame rate
                         for kind, sender in list(senders.items()):
                             try:
                                 sender.send(pv)
@@ -1276,7 +1487,7 @@ class EditorPanel(ctk.CTkFrame):
                                     sender.close()
                                 except Exception:
                                     pass
-                        small_fps = SMALL_FPS_WITH_OUTPUT if view.win else SMALL_FPS_SENDING
+                        small_fps = self._small_fps() if view.win else SMALL_FPS_SENDING
                         if start - small_t >= 1 / small_fps:
                             self._render_small_for_output(fs, min(start - small_t, 0.25))
                             small_t = start
@@ -1559,6 +1770,8 @@ class EditorPanel(ctk.CTkFrame):
             return
         for i, p in enumerate(ir.params):
             self._param_row(i, p)
+        if self.perform:            # Perform: names and controls only
+            return
         # Constants the user chose to hide: listed so they can be re-exposed.
         present = {S.param_key(p) for p in ir.params}
         for nm in sorted(S.excluded_constants(self.settings) - present):
@@ -1579,22 +1792,29 @@ class EditorPanel(ctk.CTkFrame):
 
     def _set_value(self, i, p, v, save=True):
         if self.previewer:
+            if self.previewer.values.get(i) != v:       # the Perform Bar names it a while
+                self._changed = (p.display(), self._fmt_value(p, v), time.perf_counter())
             self.previewer.values[i] = v
         if save:
             self._pset(S.param_key(p))["default"] = v
 
     def _param_row(self, i, p):
         key = S.param_key(p)
+        if self.perform and p.hidden:
+            return                  # kept as a constant: nothing to play with
         row = W.frame(self._params_box)
         row.pack(fill="x", pady=2)
         top = W.frame(row)
         top.pack(fill="x", padx=6, pady=(4, 2))
-        if p.kind != "fft":
+        if self.perform:
+            W.label(top, p.display(), anchor="w").pack(side="left")
+        elif p.kind != "fft":
             var = tk.BooleanVar(row, value=not p.hidden)
             W.check(top, var, command=lambda: self._set_expose(key, var.get())).pack(side="left", padx=(0, 4))
         entry = W.entry(top, 18)
         entry.insert(0, p.display())
-        entry.pack(side="left", padx=(0, 6))
+        if not self.perform:
+            entry.pack(side="left", padx=(0, 6))
 
         def commit_label(_e=None):
             txt = entry.get().strip()
@@ -1604,7 +1824,8 @@ class EditorPanel(ctk.CTkFrame):
         entry.bind("<Return>", commit_label)
         entry.bind("<FocusOut>", commit_label)
         kind_txt = p.kind + (" (from const)" if p.origin in ("const", "define") else "")
-        W.label(top, kind_txt, fg=W.KIND).pack(side="left")
+        if not self.perform:
+            W.label(top, kind_txt, fg=W.KIND).pack(side="left")
 
         body = W.frame(row)
         body.pack(fill="x", padx=6, pady=(0, 5))
@@ -1693,10 +1914,11 @@ class EditorPanel(ctk.CTkFrame):
         val_entry = W.entry(readout, 7)
         e_max = W.entry(line, 6)
         e_max.insert(0, f"{p.max:g}")
-        e_max.pack(side="right")
         e_min = W.entry(line, 6)
         e_min.insert(0, f"{p.min:g}")
-        e_min.pack(side="left")
+        if not self.perform:        # Perform: the slider and its value only
+            e_max.pack(side="right")
+            e_min.pack(side="left")
 
         def move(v):
             v = int(round(float(v))) if is_int else float(v)

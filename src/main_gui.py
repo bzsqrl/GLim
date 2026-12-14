@@ -44,6 +44,10 @@ ctk.set_appearance_mode("Dark")
 ctk.set_default_color_theme("blue")
 
 STUDIO_TAB = "Studio"          # the single-shader tab (editor, preview, output)
+PERFORM = "Perform"            # the view for playing: Studio's tab, laid out for it
+# The view selector, as Whorld's layouts (Edit, Perform): Perform and Studio show
+# the same tab (one preview, one set of controls), laid out differently.
+VIEWS = (PERFORM, STUDIO_TAB, "Queue")
 
 
 class _Tabs(ctk.CTkTabview):
@@ -259,10 +263,15 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
                           segmented_button_selected_hover_color=T.TAB_SELECTED,
                           command=self._on_tab_changed)
         self.tabs.grid(row=1, column=0, padx=20, pady=(6, 8), sticky="nsew")
-        # Studio first, and showing at launch: GLim is a live tool first (the user's
-        # request, 2026-12-13); the Queue is where shaders are gathered and built.
+        # Perform first, and showing at launch: GLim is a live tool first (the
+        # user's request, 2026-12-13/14); Studio is for code, builds and exports, the
+        # Queue for gathering shaders. Perform and Studio share the Studio tab.
         self.tabs.add(STUDIO_TAB)
         self.tabs.add("Queue")
+        self.view = STUDIO_TAB
+        self._stage_view = PERFORM          # the view Shift+Tab goes back to from the Queue
+        self._sashes = {}                   # each view's split, as left
+        self.tabs._segmented_button.configure(values=list(VIEWS), command=self._on_view_clicked)
         self._style_tabs()
         self.tabs.tab("Queue").grid_columnconfigure(0, weight=1)
         self.tabs.tab("Queue").grid_rowconfigure(0, weight=0)  # toolbar
@@ -275,7 +284,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         self._build_singlefile_tab()
 
         # ── Shared log ──
-        frame_log = ctk.CTkFrame(self, border_width=1)
+        self.frame_log = frame_log = ctk.CTkFrame(self, border_width=1)
         frame_log.grid(row=2, column=0, padx=20, pady=(0, 14), sticky="ew")
         frame_log.grid_columnconfigure(0, weight=1)
         T.section(frame_log, "Log", anchor="w").grid(row=0, column=0, padx=14, pady=(6, 0), sticky="w")
@@ -297,6 +306,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         for tag, colour in (("ok", T.GREEN_TEXT), ("warn", T.AMBER_TEXT), ("error", T.RED_TEXT)):
             self.textbox_log.tag_config(tag, foreground=colour)
         self.log(f"GLim {__version__}. System ready.")
+        self._show_view(PERFORM)            # GLim opens in Perform
 
     # -----------------------------------------------------------------------
     # Queue tab
@@ -411,6 +421,10 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         # window (it replaces Tk's reverse focus traversal). Text widgets (the code
         # box, the log) stop Shift+Tab in their class binding, so it goes there too.
         self.bind_all("<Shift-Tab>", self._toggle_tab)
+        # ⌃⌘1 / 2 / 3 (Ctrl+1 / 2 / 3 on Windows): Perform, Studio, Queue, as Whorld's layouts
+        for n, view in enumerate(VIEWS, 1):
+            seq = f"<Control-Command-Key-{n}>" if sys.platform == "darwin" else f"<Control-Key-{n}>"
+            self.bind_all(seq, lambda e, v=view: self._select_view(v))
         self.bind_class("Text", "<Shift-Tab>", self._toggle_tab)
 
         # Drop-zone label (shown when empty)
@@ -434,7 +448,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         tab = self.tabs.tab(STUDIO_TAB)
 
         # Tools row
-        tools = ctk.CTkFrame(tab, fg_color="transparent")
+        self._tools = tools = ctk.CTkFrame(tab, fg_color="transparent")
         tools.grid(row=0, column=0, padx=10, pady=10, sticky="ew")
 
         ctk.CTkButton(tools, text="+", width=36, height=28, font=ctk.CTkFont(size=20, weight="bold"),
@@ -490,19 +504,129 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         if sys.platform == "darwin":
             self.textbox_code.bind("<Command-Return>", lambda e: (self._analyze_single(), "break")[1])
 
+        # Perform's playlist: the shaders the playlist keys step through, marked as
+        # in the Queue (▶ playing, ▷ cued). Click one to cue it, double-click to play.
+        self.perform_list = ttk.Treeview(self.panes, style="Queue.Treeview", show="headings",
+                                         columns=("num", "name"), selectmode="none", takefocus=False)
+        self.perform_list.heading("num", text="#", anchor="e")
+        self.perform_list.heading("name", text="Playlist", anchor="w")
+        self.perform_list.column("num", width=56, minwidth=48, anchor="e", stretch=False)
+        self.perform_list.column("name", width=170, minwidth=80, anchor="w", stretch=True)
+        self.perform_list.tag_configure("playing", foreground=T.FG, background=T.SELECTED)
+        self.perform_list.tag_configure("cued", foreground=T.FG, background=T.ROW)
+        self.perform_list.tag_configure("other", foreground=T.DIM)
+        self.perform_list.bind("<Button-1>", self._perform_list_click)
+        self.perform_list.bind("<Double-Button-1>", self._perform_list_double_click)
+        self._perform_rows = []
+
         self.after(200, self._set_initial_sash)
 
     def _set_initial_sash(self):
-        """Initial split for the Studio tab: code on the left, editor panel on the right.
-        Retries until the tab has been shown and laid out."""
+        """Initial split for the Studio tab: code (Studio) or the playlist (Perform)
+        on the left, the editor panel on the right. Retries until the tab has been
+        shown and laid out."""
         try:
             w = self.panes.winfo_width()
             if w > 200:
-                self.panes.sash_place(0, max(300, w - 860), 0)
+                self._sashes = {STUDIO_TAB: max(300, w - 860), PERFORM: 240}
+                self.panes.sash_place(0, self._sashes[self._stage_view], 0)
                 return
         except Exception:
             pass
         self.after(300, self._set_initial_sash)
+
+    # ── Views: Perform, Studio, Queue ───────────────────────────────────────
+
+    def _on_view_clicked(self, view):
+        """A click on the view selector."""
+        self._show_view(view)
+        self._on_tab_changed()
+
+    def _show_view(self, view):
+        """Show a view (from code, or a click). Perform and Studio are the Studio
+        tab, laid out for playing or for code."""
+        if view == self.view and self.tabs.get() == (STUDIO_TAB if view == PERFORM else view):
+            self.tabs._segmented_button.set(view)
+            self._style_tabs()
+            return
+        if self.view in (PERFORM, STUDIO_TAB) and self._sashes and self.panes.winfo_ismapped():
+            try:
+                self._sashes[self.view] = self.panes.sash_coord(0)[0]
+            except Exception:
+                pass
+        self.tabs.set(STUDIO_TAB if view == PERFORM else view)
+        self.tabs._segmented_button.set(view)
+        self.view = view
+        if view != "Queue":
+            self._stage_view = view
+            self._lay_out(view)
+        if view == PERFORM:
+            self.frame_log.grid_remove()        # the Perform Bar shows warnings meanwhile
+        else:
+            self.frame_log.grid()
+        self._style_tabs()
+
+    def _lay_out(self, view):
+        """The Studio tab as Perform (playlist, large picture, Perform Bar, narrow
+        parameters) or Studio (tools, code, small picture, full parameters)."""
+        perform = view == PERFORM
+        panes = set(str(p) for p in self.panes.panes())
+        if perform:
+            self.focus_set()                # not in the code box, now hidden: the keys keep working
+            self._tools.grid_remove()
+            if str(self.textbox_code) in panes:
+                self.panes.forget(self.textbox_code)
+            if str(self.perform_list) not in panes:
+                self.panes.add(self.perform_list, before=self.editor, stretch="never", minsize=160)
+            self._refresh_perform_list()
+        else:
+            self._tools.grid()
+            if str(self.perform_list) in panes:
+                self.panes.forget(self.perform_list)
+            if str(self.textbox_code) not in panes:
+                self.panes.add(self.textbox_code, before=self.editor, stretch="always")
+        self.editor.set_perform(perform)
+        if view in self._sashes:
+            self.after(30, lambda: self.panes.sash_place(0, self._sashes[view], 0))
+
+    def _select_view(self, view):
+        """⌃⌘1 / 2 / 3 (Ctrl+1 / 2 / 3 on Windows), and the Window menu, as Whorld's layouts."""
+        self._show_view(view)
+        self._on_tab_changed()
+        return "break"
+
+    def _refresh_perform_list(self):
+        """Perform's playlist: refilled when the queue, its order or the marks change."""
+        if not hasattr(self, "perform_list"):
+            return
+        paths = self._playlist()
+        playing, cued = self.editor._marks or (None, None)
+        rows = [(n, p, "playing" if p == playing else "cued" if p == cued else "other")
+                for n, p in enumerate(paths, 1)]
+        if rows == self._perform_rows:
+            return
+        self._perform_rows = rows
+        lst = self.perform_list
+        lst.delete(*lst.get_children())
+        for n, p, tag in rows:
+            mark = "▶ " if tag == "playing" else "▷ " if tag == "cued" else ""
+            lst.insert("", "end", iid=p, values=(f"{mark}{n}", Path(p).stem), tags=(tag,))
+        if playing in paths:
+            lst.see(playing)
+
+    def _perform_list_click(self, event):
+        row = self.perform_list.identify_row(event.y)
+        if row:
+            self.editor.set_cue(row)
+        self.focus_set()                    # the playlist keys keep working
+        return "break"
+
+    def _perform_list_double_click(self, event):
+        row = self.perform_list.identify_row(event.y)
+        if row:
+            self.editor._play_path(row, self._playlist())
+        self.focus_set()
+        return "break"
 
     def _on_code_focus(self, event):
         if self.textbox_code.get("1.0", "end-1c").strip() == "// Paste your shader code here...":
@@ -539,7 +663,12 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
             label, event, key = item
             edit.add_command(label=label, accelerator=key, command=lambda e=event: send(e))
         bar.add_cascade(label="Edit", menu=edit)
-        bar.add_cascade(label="Window", menu=tk.Menu(bar, name="window", tearoff=0))
+        window = tk.Menu(bar, name="window", tearoff=0)
+        for n, view in enumerate(VIEWS, 1):
+            window.add_command(label=view, accelerator=f"Control-Command-{n}",
+                               command=lambda v=view: self._select_view(v))
+        window.add_separator()
+        bar.add_cascade(label="Window", menu=window)
         # macOS puts "GLim Help" in the Help menu itself; it runs ::tk::mac::ShowHelp
         help_menu = tk.Menu(bar, name="help", tearoff=0)
         help_menu.add_command(label="Report a Bug…", command=lambda: self.report("bug_report.yml"))
@@ -730,6 +859,8 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
     def log(self, text: str):
         error_log.write(text)
         tag = T.log_tag(text)
+        if tag in ("warn", "error") and getattr(self, "view", None) == PERFORM:
+            self.editor.flash(text, T.RED_TEXT if tag == "error" else T.AMBER_TEXT)
         self.textbox_log.insert("end", f"> {text}\n", tag)
         lines = int(self.textbox_log.index("end-1c").split(".")[0])
         if lines > LOG_MAX_LINES + 500:
@@ -761,6 +892,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         if new_items:
             self._show_drop_hint(False)
             self.log(f"Added {len(new_items)} file(s) to queue. Total: {len(self._queue)}")
+            self._refresh_perform_list()
             # Detecting the type runs the converter (~15 ms a file), so do it off the UI thread.
             threading.Thread(target=self._detect_formats, args=(new_items,), daemon=True).start()
 
@@ -818,7 +950,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
                      "to the Queue (Add Folder... makes a folder the one loaded at launch).")
             return
         self._add_paths(files)
-        self._show_tab(STUDIO_TAB)
+        self._show_view(PERFORM)
         self._enter_studio(force=True)
 
     def _on_drop(self, event):
@@ -896,7 +1028,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
             self._open_selected()
 
     def _on_tab_changed(self):
-        """A click on the Queue / Studio buttons (tabs.set() doesn't call this)."""
+        """After the view changed by a click or a shortcut (tabs.set() doesn't call this)."""
         self._style_tabs()
         if self.tabs.get() == STUDIO_TAB:
             self._enter_studio()
@@ -904,18 +1036,19 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
             self.tree.focus_set()       # so arrow keys, Delete and Ctrl+A act on the queue
 
     def _toggle_tab(self, event=None):
-        self._show_tab("Queue" if self.tabs.get() == STUDIO_TAB else STUDIO_TAB)
+        """Shift+Tab: the Queue, and back to Perform or Studio, whichever was last."""
+        self._show_view("Queue" if self.view != "Queue" else self._stage_view)
         self._on_tab_changed()
         return "break"
 
     def _show_tab(self, name):
-        """Switch tabs from code (see _Tabs.set)."""
-        self.tabs.set(name)
-        self._style_tabs()
+        """Switch tabs from code: STUDIO_TAB is the playing view last used
+        (Perform or Studio); see _show_view."""
+        self._show_view(self._stage_view if name == STUDIO_TAB else name)
 
     def _style_tabs(self):
-        """The label of the tab showing in full white, the other dimmed."""
-        current = self.tabs.get()
+        """The label of the view showing in full white, the others dimmed."""
+        current = self.view
         for name, button in self.tabs._segmented_button._buttons_dict.items():
             button.configure(text_color=T.FG if name == current else T.DIM)
 
@@ -1007,6 +1140,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
             text = f"{mark}{n}"
             if self.tree.set(item.iid, "num") != text:
                 self.tree.set(item.iid, "num", text)
+        self._refresh_perform_list()
 
     def _set_item_status(self, item: QueueItem, status: str, text: str = ""):
         icon_char = {"building": STATUS_BUILDING, "done": STATUS_DONE,
