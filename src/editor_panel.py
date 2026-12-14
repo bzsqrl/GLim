@@ -463,6 +463,8 @@ class EditorPanel(ctk.CTkFrame):
             name = os.path.splitext(os.path.basename(self.shader_path))[0] if self.shader_path else (
                 "(pasted code)" if self.res else "no shader")
             text, colour = name, T.DIM
+            if self._blackout[0]:           # the preview still shows it: say the audience doesn't
+                text, colour = f"Blackout · {name}", T.RED_TEXT
         if (text, colour) != self._bar_shown:
             self._bar_shown = (text, colour)
             self.lbl_bar.configure(text=text, fg=colour)
@@ -597,10 +599,13 @@ class EditorPanel(ctk.CTkFrame):
         return 0.0
 
     # ── Blackout ─────────────────────────────────────────────────────────────
-    # ⌘B (Ctrl+B), the eye and OSC /glim/blackout fade every picture GLim shows to
+    # ⌘B (Ctrl+B), the eye and OSC /glim/blackout fade what the audience sees to
     # black over BLACKOUT_FADE_S, and again back: the output window, fullscreen,
-    # Spout / Syphon, NDI and the small preview, as Whorld's blackout does. The
-    # shader runs on underneath. GLim always starts with the picture showing.
+    # Spout / Syphon and NDI, as Whorld's blackout does. The preview in GLim's
+    # window keeps showing the shader (the user's choice, 2026-12-14), so the
+    # next look can be set up in the dark; the red eye and the Perform Bar say
+    # it's blacked out. The shader runs on underneath. GLim always starts with
+    # the picture showing.
 
     def blackout_level(self):
         """0 (showing) to 1 (black), now."""
@@ -1340,7 +1345,6 @@ class EditorPanel(ctk.CTkFrame):
             self.sim_time += step * speed
             with V.gpu():
                 self.previewer.render_frame(self.sim_time, step * speed)
-                self.previewer.fade(self.blackout_level())
                 px = (self.previewer.width, self.previewer.height, self.previewer.read())
         except Exception as e:
             self.log(f"Preview stopped: {e}")
@@ -1376,7 +1380,6 @@ class EditorPanel(ctk.CTkFrame):
             speed = next((float(pv.values.get(i, p.default)) for i, p in enumerate(pv.ir.params)
                           if p.kind == "speed"), 1.0)      # pv's own params (self.res may be newer)
             pv.render_frame(self.sim_time, dt * speed if self.playing else 0.0)
-            pv.fade(self.blackout_level())
             fs["small_px"] = (pv.width, pv.height, pv.read())
         except Exception:
             self._small_visible = False
