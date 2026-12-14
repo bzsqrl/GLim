@@ -153,7 +153,7 @@ In the queue, select rows with a click (Shift/Ctrl-click for several), or press 
 - **Reset** sets built and failed rows back to Pending, so **Build FFGL** converts them again (for example after changing settings) without reloading the files. **Clear Completed** removes the built rows; **Clear All** empties the queue.
 - **Delete** removes the selected rows. Right-click for the same actions plus **Open in Studio**; double-clicking a row also opens it in the editor. On macOS, Control-click also opens the menu.
 - **Switching to the Studio tab** (its button, or **Shift+Tab**) loads a shader from the queue and sets what the playlist keys and the slideshow step through: with **one row selected**, that row, stepping through the whole queue; with **several selected**, the first of them, stepping through only those; with **none selected**, the first row, stepping through the whole queue. An empty queue loads nothing. If you come back without changing the queue or its selection, Studio stays on the shader it was showing, so you can glance at the queue mid-playlist. Double-click or **Open in Studio** always loads the row.
-- **Shift+Tab** switches between the Queue and the view you came from (Perform or Studio), from anywhere in the window. **⌃⌘1**, **⌃⌘2** and **⌃⌘3** (Windows: **Ctrl+1**, **2**, **3**) choose Perform, Studio and Queue, as Whorld's layouts, and so does the Window menu on macOS.
+- **Shift+Tab** switches between the Queue and the view you came from (Perform or Studio), from anywhere in the window. **⌃⌘1**, **⌃⌘2** and **⌃⌘3** (Windows: **Ctrl+1**, **2**, **3**) choose Perform, Studio and Queue, as Whorld's layouts, and so does the Window menu.
 - Drag the column header edges to resize columns. The **Size** column shows each shader file's size. Click the **Filename**, **Type**, **Size** or **GPU** heading to sort the queue by it (click again to reverse; Size and GPU start with the largest). The sorted order becomes the queue's order, for builds and for ← / → and the slideshow.
 - **Analyze** fills the **GPU @1080p** column with each shader's GPU load (see *GPU load* below), for the selected rows or the whole queue. Press it again to stop (it reads **Stop Analysis** meanwhile; **Build FFGL** likewise reads **Cancel Build**). Sorting by GPU puts the heaviest first; ⚠ marks shaders that can't hold 60 fps at 1080p on this computer. The log names the heaviest one.
 
@@ -168,12 +168,24 @@ Perform is for playing, as Whorld's Perform layout: the picture as large as fits
 
 The row of live controls under the picture (in Studio, along the bottom, where the picture is too small for it; in a small window, in Perform too). From the left:
 - **The eye:** Blackout (**⌘B**), red while the picture is faded out.
-- **⏸** play / pause and **⟲** restart.
+- **⏸** play / pause and **⟲** restart (**⇧Delete**, or **Delete** over the picture).
 - **Frames a second** of the output (the output window, fullscreen or sending), amber when frames came late in the last second; *– fps* while nothing is output.
 - **The shader playing**, dimmed (in red, after *Blackout ·*, while blacked out); for five seconds after you change a control (a slider, OSC or TouchOSC), that control and its value instead; and warnings and errors, in amber or red.
 - **The place in the playlist** (e.g. *5 / 18*): click the left number for the previous shader, the right one for the next. **▷ 7** shows the cue.
 - **Auto**, the slideshow, and its time in seconds: the line under Auto fills toward the next shader. Right-click **Auto** for a usual length (5 seconds to 2 minutes).
 - At the right end, the outputs: **Syphon** (Windows: **Spout**), **NDI** and its size, **⧉** the output window and **⛶** fullscreen.
+
+### Menus
+
+GLim's menus follow Whorld's, with the same names and keys (Windows: **Ctrl** for **⌘**, **Alt** for **⌥**; on Windows the menus are in a bar under the title bar). A key works anywhere in GLim's window, also while you type in the code box, unless it's marked otherwise below.
+- **File:** **Open Shader…** (**⌘O**, the **+** in Studio), **Save Settings** (**⌘S**, the parameters' values beside the shader), **Save Code As…** (**⇧⌘S**), **Add Shaders to Queue…** and **Add Folder to Queue…**, **Build FFGL Plugin** and **Export ISF…** (the shader in Studio), and **Show Shaders Folder** / **Show Exports Folder**. On Windows also **Settings…** (**Ctrl+,**) and **Exit**.
+- **Edit:** Undo, Redo, Cut, Copy, Paste, Delete and Select All, for the text field or code box you're typing in.
+- **Shader** (Whorld's Image menu): **Pause** (**⇧Space**), **Step** (**⌥Space**; Windows **Ctrl+Space**), **Restart** (**⇧Delete**, not while you type; or **Delete** with the pointer over the picture or in the output window, as Whorld's Clear), **Next Shader** / **Previous Shader** (**⌘↓** / **⌘↑**), **Random Shader** (**⌘/**), **Auto Advance** (**⇧⌘P**, the slideshow), **Blackout** (**⌘B**), the **Cue** menu (Go, Cue Next / Previous, ten at a time, First, Last and Random, with their keys in the names), and **Analyze** (**⌘Return**). A check mark shows what's on.
+- **View:** **Enter Full Screen** (**⌘F**), **Enter Full Screen on Other Display** (**⇧⌘F**; while full screen, on to the next display; only with more than one), **Detach** (**⌘D**: the output window, as double-clicking the picture; again to dock it), **Show Perform Bar** (**⌥⌘B**; remembered for next time), and the outputs: **Syphon Output** (Windows: **Spout Output**), **NDI Output** and **NDI Size**. Syphon has no key: Whorld's ⇧⌘Y is also macOS's Make New Sticky Note, which GLim can't keep from running.
+- **Window:** Perform, Studio and Queue (**⌃⌘1** / **2** / **3**).
+- **Help:** GLim Help (the manual online; Windows **F1**), Report a Bug…, Request a Feature…; on Windows also Check for Updates… (on macOS it's in the GLim menu).
+
+On macOS the window's green button zooms the window, as Whorld's does: full screen is GLim's own (**⌘F**), which plays the shader alone on the display.
 
 ### Studio tab
 

@@ -635,50 +635,244 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
     # -----------------------------------------------------------------------
     # Updates (glim/updates.py)
     # -----------------------------------------------------------------------
-    def _add_app_menu(self):
-        """macOS menu bar: Check for Updates… in the GLim menu (Tk's "apple"
-        menu: its items go above Settings, Services, Hide and Quit), then Edit,
-        Window (filled in by macOS) and Help (GLim Help opens the online manual). A menu bar of our own replaces
-        Tk's default one, whose File menu only had Tcl's developer items."""
-        if sys.platform != "darwin":
-            return
-        bar = tk.Menu(self)
-        app_menu = tk.Menu(bar, name="apple", tearoff=0)
-        app_menu.add_command(label="Check for Updates…", command=lambda: self.check_for_updates(manual=True))
-        bar.add_cascade(menu=app_menu)
+    # -----------------------------------------------------------------------
+    # Menus, as Whorld's: File, Edit, Shader (Whorld's Image), View, Window, Help
+    # -----------------------------------------------------------------------
+    @staticmethod
+    def _accel(key, shift=False, opt=False, cmd=True, ctrl=False):
+        """A menu item's shortcut text: ⌘ on macOS, Ctrl on Windows. Only shown:
+        Tk doesn't act on it, so each key is bound in _bind_menu_keys (or EditorPanel.key)."""
+        if sys.platform == "darwin":
+            mods = (["Control"] if ctrl else []) + (["Option"] if opt else []) + \
+                   (["Shift"] if shift else []) + (["Command"] if cmd else [])
+            return "-".join(mods + [key])
+        mods = (["Ctrl"] if cmd or ctrl else []) + (["Shift"] if shift else []) + (["Alt"] if opt else [])
+        return "+".join(mods + [key.upper() if len(key) == 1 else key])
 
+    def _add_app_menu(self):
+        """The menu bar, on macOS and Windows. Its items' keys follow Whorld's,
+        with Ctrl for ⌘ on Windows. On macOS the GLim menu (Tk's "apple" menu)
+        gets Check for Updates… above Settings, Services, Hide and Quit; macOS
+        adds its own items to Window and Help (GLim Help opens the online manual)."""
+        mac = sys.platform == "darwin"
+        A = self._accel
+        ed = self.editor
+        if mac:
+            self.after(0, self._one_full_screen)
+        bar = tk.Menu(self)
+        if mac:
+            app_menu = tk.Menu(bar, name="apple", tearoff=0)
+            app_menu.add_command(label="Check for Updates…", command=lambda: self.check_for_updates(manual=True))
+            bar.add_cascade(menu=app_menu)
+        state = {}                          # check marks, brought up to date as a menu opens
+
+        def check(menu, label, var, command, accelerator=None):
+            v = tk.BooleanVar(self, value=False)
+            state[var] = v
+            # the variable flips before command runs: put it back, and let the
+            # refresh (as the menu next opens) show the real state
+            menu.add_checkbutton(label=label, variable=v, accelerator=accelerator,
+                                 command=lambda: (v.set(not v.get()), command()))
+
+        # File
+        file = tk.Menu(bar, tearoff=0)
+        file.add_command(label="Open Shader…", accelerator=A("O"), command=self.open_file)
+        file.add_command(label="Save Settings", accelerator=A("S"), command=ed.save)
+        file.add_command(label="Save Code As…", accelerator=A("S", shift=True), command=self.save_file)
+        file.add_separator()
+        file.add_command(label="Add Shaders to Queue…", command=self._add_files_dialog)
+        file.add_command(label="Add Folder to Queue…", command=self._add_folder_dialog)
+        file.add_separator()
+        plugin_ext = ".bundle" if mac else ".dll"
+        file.add_command(label=f"Build FFGL Plugin ({plugin_ext})", command=self._build_single)
+        file.add_command(label="Export ISF…", command=self._export_isf_single)
+        file.add_separator()
+        file.add_command(label="Show Shaders Folder",
+                         command=lambda: self._show_folder(fffolders.startup_folder()))
+        file.add_command(label="Show Exports Folder",
+                         command=lambda: self._show_folder(fffolders.folder(fffolders.EXPORTS)))
+        if not mac:
+            file.add_separator()
+            file.add_command(label="Settings…", accelerator=A(","), command=self.show_settings)
+            file.add_separator()
+            file.add_command(label="Exit", accelerator="Alt+F4", command=self.destroy)   # as the close button
+        bar.add_cascade(label="File", menu=file)
+
+        # Edit: the standard items, sent to the widget with the keyboard focus
         def send(event):
             w = self.focus_get()
             if w is not None:
                 w.event_generate(event)
         edit = tk.Menu(bar, tearoff=0)
-        for item in (("Undo", "<<Undo>>", "Command-Z"), ("Redo", "<<Redo>>", "Command-Shift-Z"),
+        for item in (("Undo", "<<Undo>>", A("Z")), ("Redo", "<<Redo>>", A("Z", shift=True) if mac else A("Y")),
                      None,
-                     ("Cut", "<<Cut>>", "Command-X"), ("Copy", "<<Copy>>", "Command-C"),
-                     ("Paste", "<<Paste>>", "Command-V"), ("Delete", "<<Clear>>", None),
-                     ("Select All", "<<SelectAll>>", "Command-A")):
+                     ("Cut", "<<Cut>>", A("X")), ("Copy", "<<Copy>>", A("C")),
+                     ("Paste", "<<Paste>>", A("V")), ("Delete", "<<Clear>>", None),
+                     ("Select All", "<<SelectAll>>", A("A"))):
             if item is None:
                 edit.add_separator()
                 continue
             label, event, key = item
             edit.add_command(label=label, accelerator=key, command=lambda e=event: send(e))
         bar.add_cascade(label="Edit", menu=edit)
-        window = tk.Menu(bar, name="window", tearoff=0)
-        for n, view in enumerate(VIEWS, 1):
-            window.add_command(label=view, accelerator=f"Control-Command-{n}",
-                               command=lambda v=view: self._select_view(v))
-        window.add_separator()
+
+        # Shader: Whorld's Image menu (the live controls, then the playlist)
+        shader = tk.Menu(bar, tearoff=0)
+        check(shader, "Pause", "pause", ed._toggle_play, A("Space", shift=True, cmd=False))
+        shader.add_command(label="Step", command=ed.step_frame,
+                           accelerator=A("Space", opt=True, cmd=False) if mac else A("Space"))
+        shader.add_command(label="Restart", accelerator=A("Delete", shift=True, cmd=False), command=ed.restart)
+        shader.add_separator()
+        shader.add_command(label="Next Shader", accelerator=A("Down"), command=lambda: ed.step_queue(1))
+        shader.add_command(label="Previous Shader", accelerator=A("Up"), command=lambda: ed.step_queue(-1))
+        shader.add_command(label="Random Shader", accelerator=A("/"), command=ed.play_random)
+        check(shader, "Auto Advance", "auto", ed._toggle_auto, A("P", shift=True))
+        check(shader, "Blackout", "blackout", ed.toggle_blackout, A("B"))
+        cue = tk.Menu(shader, tearoff=0)
+        opt = "⌥" if mac else "Alt+"
+        cmd = "⌘" if mac else "Ctrl+"
+        for entry in (("Go (Return)", ("go",)), None,
+                              (f"Cue Next ({opt}↓)", ("cue", 1)), (f"Cue Previous ({opt}↑)", ("cue", -1)),
+                              (f"Cue 10 Down ({opt}⇧↓)" if mac else "Cue 10 Down (Shift+Alt+↓)", ("cue", 10)),
+                              (f"Cue 10 Up ({opt}⇧↑)" if mac else "Cue 10 Up (Shift+Alt+↑)", ("cue", -10)),
+                              (f"Cue First (⇧{opt}{cmd}↑)" if mac else "Cue First (Ctrl+Shift+Alt+↑)", ("cue_end", -1)),
+                              (f"Cue Last (⇧{opt}{cmd}↓)" if mac else "Cue Last (Ctrl+Shift+Alt+↓)", ("cue_end", 1)),
+                              (f"Cue Random ({opt}/)", ("cue_random",))):
+            if entry is None:
+                cue.add_separator()
+            else:
+                cue.add_command(label=entry[0], command=lambda a=entry[1]: ed.do_action(a))
+        shader.add_cascade(label="Cue", menu=cue)
+        shader.add_separator()
+        shader.add_command(label="Analyze", accelerator=A("Return"), command=self._analyze_single)
+        bar.add_cascade(label="Shader", menu=shader)
+
+        # View
+        view = tk.Menu(bar, tearoff=0)
+        view.add_command(label="Enter Full Screen", accelerator=A("F"), command=ed._toggle_fullscreen)
+        view.add_command(label="Enter Full Screen on Other Display", accelerator=A("F", shift=True),
+                         command=ed.fullscreen_other)
+        check(view, "Detach", "detach", ed.open_output_window, A("D"))
+        view.add_separator()
+        check(view, "Show Perform Bar", "bar", lambda: ed.set_bar_shown(not ed.bar_shown), A("B", opt=True))
+        view.add_separator()
+        sender = "Syphon" if mac else "Spout"
+        # no key: ⇧⌘Y (Whorld's) is macOS's Make New Sticky Note, which Tk can't keep from running
+        check(view, f"{sender} Output", "spout", lambda: ed.toggle_sending("spout"))
+        check(view, "NDI Output", "ndi", lambda: ed.toggle_sending("ndi"))
+        ndi_size = tk.StringVar(self, value=ed.ndi_size)
+        sizes = tk.Menu(view, tearoff=0)
+
+        def pick_size():
+            ed.ndi_size_menu.set(ndi_size.get())
+            ed._ndi_size_choice(ndi_size.get())
+        from glim import validate as V
+        for size in V.NDI_SIZES:
+            sizes.add_radiobutton(label=size, variable=ndi_size, value=size, command=pick_size)
+        view.add_cascade(label="NDI Size", menu=sizes)
+        bar.add_cascade(label="View", menu=view)
+
+        # Window: the views, as Whorld's layouts
+        window = tk.Menu(bar, name="window", tearoff=0) if mac else tk.Menu(bar, tearoff=0)
+        for n, v in enumerate(VIEWS, 1):
+            window.add_command(label=v, accelerator=A(str(n), ctrl=True) if mac else A(str(n)),
+                               command=lambda v=v: self._select_view(v))
+        if mac:
+            window.add_separator()
         bar.add_cascade(label="Window", menu=window)
-        # macOS puts "GLim Help" in the Help menu itself; it runs ::tk::mac::ShowHelp
-        help_menu = tk.Menu(bar, name="help", tearoff=0)
+
+        # Help: macOS puts "GLim Help" in it itself, which runs ::tk::mac::ShowHelp
+        help_menu = tk.Menu(bar, name="help", tearoff=0) if mac else tk.Menu(bar, tearoff=0)
+        manual = lambda *args: webbrowser.open("https://glim.sqrl.biz/USER_MANUAL")
+        if not mac:
+            help_menu.add_command(label="GLim Help", accelerator="F1", command=manual)
+            help_menu.add_separator()
         help_menu.add_command(label="Report a Bug…", command=lambda: self.report("bug_report.yml"))
         help_menu.add_command(label="Request a Feature…", command=lambda: self.report("feature_request.yml"))
+        if not mac:
+            help_menu.add_separator()
+            help_menu.add_command(label="Check for Updates…", command=lambda: self.check_for_updates(manual=True))
         bar.add_cascade(label="Help", menu=help_menu)
-        self.createcommand("::tk::mac::ShowHelp",
-                           lambda *args: webbrowser.open("https://glim.sqrl.biz/USER_MANUAL"))
-        # Defining it makes macOS's Settings… (⌘,) item in the GLim menu work
-        self.createcommand("::tk::mac::ShowPreferences", lambda *args: self.show_settings())
+        if mac:
+            self.createcommand("::tk::mac::ShowHelp", manual)
+            # Defining it makes macOS's Settings… (⌘,) item in the GLim menu work
+            self.createcommand("::tk::mac::ShowPreferences", lambda *args: self.show_settings())
+
+        def refresh():
+            """Check marks, labels and what can't be used now, as a menu opens."""
+            out = ed._fs["view"] if ed._fs else None
+            out_open = bool(out and out.win and not out.closed)
+            full = bool(out_open and out.fullscreen)
+            on = {"pause": not ed.playing, "auto": ed.auto, "blackout": ed.blacked_out,
+                  "detach": out_open and out.windowed, "bar": ed.bar_shown,
+                  "spout": ed.send_on.get("spout", False), "ndi": ed.send_on.get("ndi", False)}
+            for key, var in state.items():
+                var.set(bool(on.get(key)))
+            ndi_size.set(ed.ndi_size)
+            some = bool(ed.get_playlist())
+            for label in ("Next Shader", "Previous Shader", "Random Shader"):
+                shader.entryconfigure(label, state="normal" if some else "disabled")
+            view.entryconfigure(0, label="Exit Full Screen" if full else "Enter Full Screen")
+            others = len(ed.displays()) > 1 and not (out_open and out.windowed)
+            view.entryconfigure(1, state="normal" if others else "disabled",
+                                label="Move Full Screen to Next Display" if full else "Enter Full Screen on Other Display")
+            view.entryconfigure(2, state="disabled" if full else "normal")
+            if not V.SENDER_KIND:
+                view.entryconfigure(f"{sender} Output", state="disabled")
+        for m in (shader, view):
+            m.configure(postcommand=refresh)
         tk.Tk.configure(self, menu=bar)
+        self._bind_menu_keys()
+
+    def _one_full_screen(self):
+        """macOS: GLim's own full screen only, as Whorld's (the green button zooms),
+        and no window tabs, so macOS doesn't add its Enter Full Screen, Show Tab
+        Bar and tab items to the View and Window menus."""
+        try:
+            import AppKit
+            AppKit.NSWindow.setAllowsAutomaticWindowTabbing_(False)
+            for w in AppKit.NSApp.windows():
+                w.setTabbingMode_(AppKit.NSWindowTabbingModeDisallowed)
+                w.setCollectionBehavior_(w.collectionBehavior() | AppKit.NSWindowCollectionBehaviorFullScreenNone)
+        except Exception:
+            pass
+
+    def _bind_menu_keys(self):
+        """The menus' keys that EditorPanel.key doesn't take (it has the playlist
+        keys, Space, ⌘B, ⌘D, ⇧⌘P and Restart's). Tk only shows a menu's keys."""
+        ed = self.editor
+        mac = sys.platform == "darwin"
+        mod = "Command" if mac else "Control"
+
+        def run(fn):
+            return lambda e: (fn(), "break")[1]
+        keys = [(f"<{mod}-o>", self.open_file), (f"<{mod}-s>", ed.save), (f"<{mod}-S>", self.save_file),
+                (f"<{mod}-F>", ed.fullscreen_other), (f"<{mod}-Return>", self._analyze_single),
+                # ⌥⌘B: Tk on macOS names the key by what Option makes of it (∫)
+                ("<Command-Option-integral>" if mac else "<Control-Alt-b>",
+                 lambda: ed.set_bar_shown(not ed.bar_shown))]
+        if not mac:
+            keys += [("<Control-comma>", self.show_settings),
+                     ("<F1>", lambda: webbrowser.open("https://glim.sqrl.biz/USER_MANUAL"))]
+        for seq, fn in keys:
+            self.bind_all(seq, run(fn))
+        if not mac:
+            # Tk's text boxes use Ctrl+O (new line) and Ctrl+D (delete) before the
+            # window sees them: the menu's keys come first, as Windows users expect
+            for cls in ("Text", "Entry"):
+                self.bind_class(cls, "<Control-o>", run(self.open_file))
+                self.bind_class(cls, "<Control-d>", run(lambda: ed.do_action(("detach",))))
+
+    def _show_folder(self, path):
+        """Show a folder in Finder / Explorer (made first, if need be)."""
+        try:
+            os.makedirs(path, exist_ok=True)
+            if sys.platform == "darwin":
+                subprocess.Popen(["open", path])
+            elif sys.platform == "win32":
+                os.startfile(path)
+        except OSError as e:
+            self.log(f"Couldn't show {path}: {e}")
 
     def show_settings(self, tab=None):
         """The Settings window (src/settings_window.py)."""

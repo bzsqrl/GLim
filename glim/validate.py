@@ -791,7 +791,10 @@ class OutputView:
         self._PLAYLIST_KEYS = {glfw.KEY_DOWN: "down", glfw.KEY_UP: "up", glfw.KEY_RIGHT: "right",
                                glfw.KEY_LEFT: "left", glfw.KEY_ENTER: "return",
                                glfw.KEY_KP_ENTER: "return", glfw.KEY_TAB: "tab", glfw.KEY_SLASH: "slash",
-                               glfw.KEY_SPACE: "space", glfw.KEY_B: "b"}
+                               glfw.KEY_SPACE: "space", glfw.KEY_B: "b",
+                               # Restart (Whorld's Clear), Detach (⌘D: docks), Auto Advance (⇧⌘P)
+                               glfw.KEY_BACKSPACE: "delete", glfw.KEY_DELETE: "delete",
+                               glfw.KEY_D: "d", glfw.KEY_P: "p"}
         self._toggle = self._escape = self._dock = False
         self._last_click = None
         glfw.set_key_callback(self.win, self._key)
@@ -1200,6 +1203,18 @@ def _set_window_icon(glfw, win):
                                       for s in (16, 32, 48)])
     except Exception:
         pass                                       # cosmetic
+
+
+def monitor_rects():
+    """Each display's (x, y, width, height) in screen coordinates. Inside gpu()."""
+    import glfw
+    context()
+    rects = []
+    for m in glfw.get_monitors():
+        x, y = glfw.get_monitor_pos(m)
+        vm = glfw.get_video_mode(m)
+        rects.append((x, y, vm.size.width, vm.size.height))
+    return rects
 
 
 def _monitor_at(glfw, point):

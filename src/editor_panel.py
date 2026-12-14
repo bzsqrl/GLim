@@ -15,6 +15,7 @@ from tkinter import colorchooser, ttk
 import customtkinter as ctk
 from PIL import Image, ImageTk
 
+from glim import prefs as ffprefs
 from glim import settings as S
 
 import fast_widgets as W
@@ -165,6 +166,7 @@ class EditorPanel(ctk.CTkFrame):
         # parameters. Studio: the small picture, the bar along the bottom.
         self.perform = False
         self.param_edit = False             # Studio's Edit switch: the parameters' two-line rows
+        self.bar_shown = ffprefs.load().get("perform_bar", True)   # View > Show Perform Bar (⌥⌘B)
         self._loaded = {}                   # each parameter's value as loaded or last saved (right-click)
         self.pw, self.ph = PREVIEW_W, PREVIEW_H     # the picture's size now
         self._fit_job = None
@@ -206,8 +208,7 @@ class EditorPanel(ctk.CTkFrame):
         top.bind("<Escape>", lambda e: self._escape_output(), add="+")
         # Ctrl+F (⌘F on macOS) toggles fullscreen while the Studio tab is showing.
         mod = "Command" if sys.platform == "darwin" else "Control"
-        for key in ("f", "F"):
-            top.bind(f"<{mod}-{key}>", self._toggle_fullscreen, add="+")
+        top.bind(f"<{mod}-f>", self._toggle_fullscreen, add="+")     # ⇧⌘F: on another display (menu)
         # The playlist keys, as Whorld's (see "Playlist keys" below), and a click
         # outside the focused slider, code box or text field takes the focus off it
         # (see _release_focus).
@@ -371,10 +372,22 @@ class EditorPanel(ctk.CTkFrame):
 
     def _place_bar(self):
         self.bar.pack_forget()
+        if not self.bar_shown:
+            return
         if self.perform and self._bar_under:
             self.bar.pack(in_=self._left, after=self.preview, fill="x", padx=8, pady=(0, 6))
         else:
             self.bar.pack(side="bottom", fill="x", padx=10, pady=(0, 6), before=self._left)
+
+    def set_bar_shown(self, on):
+        """View > Show Perform Bar (⌥⌘B), as Whorld's: kept for the next launch."""
+        self.bar_shown = bool(on)
+        data = ffprefs.load()
+        data["perform_bar"] = self.bar_shown
+        ffprefs.save(data)
+        self._place_bar()
+        if self.perform:
+            self._fit_soon()
 
     def set_perform(self, on):
         """Perform's layout (on) or Studio's."""
@@ -414,7 +427,7 @@ class EditorPanel(ctk.CTkFrame):
         if not self.perform:
             return
         w_avail = self.winfo_width() - W.px(PARAMS_MIN_W) - 40
-        h_avail = self.winfo_height() - self.bar.winfo_reqheight() - 40
+        h_avail = self.winfo_height() - (self.bar.winfo_reqheight() if self.bar_shown else 0) - 40
         w = min(PERFORM_MAX_W, w_avail, int(h_avail * 16 / 9))
         w = max(PREVIEW_W, w - w % 16)
         self._set_preview_size(w, w * 9 // 16)
@@ -670,14 +683,16 @@ class EditorPanel(ctk.CTkFrame):
             pv.set_input_image(w, h, px, 1)
         return pv
 
-    def enter_fullscreen(self, windowed=False):
-        """Show the preview fullscreen on GLim's monitor (Esc returns), or with
-        windowed=True in an output window that can go fullscreen on another monitor."""
+    def enter_fullscreen(self, windowed=False, near=None):
+        """Show the preview fullscreen on GLim's monitor, or the one with the
+        point near (Esc returns), or with windowed=True in an output window that
+        can go fullscreen on another monitor."""
         if (self._fs and self._fs["view"].win) or not self.previewer:
             return
         from glim import validate as V
-        top = self.winfo_toplevel()
-        near = (top.winfo_rootx() + top.winfo_width() // 2, top.winfo_rooty() + top.winfo_height() // 2)
+        if near is None:
+            near = self._window_centre()
+        self._fs_near = near
         try:
             with V.gpu():
                 view = V.OutputView(near, windowed=windowed)
@@ -688,6 +703,51 @@ class EditorPanel(ctk.CTkFrame):
             self.log(f"{'Output window' if windowed else 'Fullscreen'} unavailable: {e}")
             return
         self._start_output(view)
+
+    def _window_centre(self):
+        top = self.winfo_toplevel()
+        return (top.winfo_rootx() + top.winfo_width() // 2, top.winfo_rooty() + top.winfo_height() // 2)
+
+    def displays(self):
+        """Each display's (x, y, width, height), in screen points."""
+        from glim import validate as V
+        try:
+            with V.gpu():
+                return V.monitor_rects()
+        except Exception:
+            return []
+
+    def fullscreen_other(self):
+        """View > Enter Full Screen on Other Display (⇧⌘F), as Whorld's: full
+        screen on the next display after GLim's; while full screen, on to the
+        next, through them all. Not with the output window open."""
+        rects = self.displays()
+        if len(rects) < 2 or not self.previewer:
+            return
+        view = self._fs["view"] if self._fs else None
+        if view and view.win and view.windowed:
+            return
+        showing = bool(view and view.win and not view.closed)
+        x, y = getattr(self, "_fs_near", None) if showing else self._window_centre()
+        here = next((i for i, (rx, ry, rw, rh) in enumerate(rects)
+                     if rx <= x < rx + rw and ry <= y < ry + rh), 0)
+        rx, ry, rw, rh = rects[(here + 1) % len(rects)]
+        target = (rx + rw // 2, ry + rh // 2)
+        if not showing:
+            self.enter_fullscreen(near=target)
+            return
+        from glim import validate as V
+        with V.window_lock():
+            view.toggle()                   # plain fullscreen: closes
+        self._reopen_at(target, 40)
+
+    def _reopen_at(self, target, tries):
+        """Full screen at target once the last full screen has closed."""
+        if self._fs and self._fs["view"].win:
+            if tries:
+                self.after(50, self._reopen_at, target, tries - 1)
+            return
+        self.enter_fullscreen(near=target)
 
     def _start_output(self, view):
         """Start the output thread, drawing into view: a window, or a HeadlessView
@@ -863,7 +923,12 @@ class EditorPanel(ctk.CTkFrame):
                   # Space: macOS names it "nobreakspace" with Option held
                   "space": "space", "nobreakspace": "space",
                   # / : Tk 9 on macOS names it "/" (and "÷" with Option), elsewhere "slash"
-                  "slash": "slash", "/": "slash", "division": "slash", "÷": "slash"}
+                  "slash": "slash", "/": "slash", "division": "slash", "÷": "slash",
+                  # Whorld's Clear keys (Restart here): macOS calls its Delete key BackSpace
+                  "BackSpace": "delete", "Delete": "delete",
+                  "d": "d", "D": "d", "p": "p", "P": "p"}
+    # Menu keys with ⌘ that also work while typing and in lists, as Whorld's menus
+    _ANYWHERE = ("blackout", "detach", "auto")
     if sys.platform == "darwin":
         _CMD, _OPT = 0x8, 0x10                  # Tk's Command (Mod1) and Option (Mod2)
     elif sys.platform == "win32":
@@ -922,6 +987,16 @@ class EditorPanel(ctk.CTkFrame):
         elif name == "b":
             if cmd and not (opt or shift):
                 return ("blackout",)
+        elif name == "delete":
+            # Whorld's Clear: ⇧Delete anywhere (not while typing), Delete over the picture
+            if not (cmd or opt) and (shift or over):
+                return ("restart",)
+        elif name == "d":
+            if cmd and not (opt or shift):
+                return ("detach",)          # View > Detach (⌘D)
+        elif name == "p":
+            if cmd and shift and not opt:
+                return ("auto",)            # Shader > Auto Advance (⇧⌘P)
         return None
 
     def key(self, e):
@@ -938,9 +1013,9 @@ class EditorPanel(ctk.CTkFrame):
         # Return. Blackout works everywhere, Pause and Step in lists too (as Whorld's).
         focus = self._focus()
         visible = focus is not None and focus.winfo_viewable()
-        if visible and isinstance(focus, self._TYPING_WIDGETS) and action[0] != "blackout":
+        if visible and isinstance(focus, self._TYPING_WIDGETS) and action[0] not in self._ANYWHERE:
             return None
-        if visible and isinstance(focus, self._LIST_WIDGETS) and action[0] not in ("blackout", "pause", "step"):
+        if visible and isinstance(focus, self._LIST_WIDGETS) and action[0] not in self._ANYWHERE + ("pause", "step"):
             return None
         if e.keysym in self._held_keys and action[0] != "step":    # held down: no repeats
             return "break"
@@ -970,10 +1045,16 @@ class EditorPanel(ctk.CTkFrame):
             self.step_frame()
         elif kind == "blackout":
             self.toggle_blackout()
+        elif kind == "restart":
+            self.restart()
+        elif kind == "detach":
+            self.open_output_window()
+        elif kind == "auto":
+            self._toggle_auto()
 
     # Widgets a click elsewhere takes the focus from: sliders, the code box, the
     # log and text fields (whose edits commit as they lose it).
-    _RELEASED_ON_CLICK_AWAY = (ttk.Scale, tk.Text, tk.Entry, ttk.Entry)
+    _RELEASED_ON_CLICK_AWAY = (W.Scale, ttk.Scale, tk.Text, tk.Entry, ttk.Entry)
 
     def _release_focus(self, e):
         """A click outside the focused slider, code box or text field gives the
