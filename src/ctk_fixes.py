@@ -16,7 +16,13 @@ CTkScrollableFrame (the Studio tab's parameter list) was written for Tk 8.6.
 On macOS, Tk 9 sends a mouse-wheel delta of ±120 per notch, which it scrolled
 as 120 lines (straight to the end), and sends trackpad scrolling as
 <TouchpadScroll>, which it doesn't bind, so two-finger scrolling did nothing.
-The fix scrolls a few lines per notch, and the trackpad by the pixels it moved."""
+The fix scrolls a few lines per notch, and the trackpad by the pixels it moved.
+
+CTkScrollbar redraws itself at every set() (the scrolled list telling it its
+size) and then forces a whole layout pass (update_idletasks), during which the
+list tells it again: while a new shader's sliders were laid out, that froze the
+picture for 120-290 ms at every shader switch. The fix redraws once when Tk is
+next idle, whatever the number of set() calls, without the forced layout pass."""
 import sys
 import tkinter
 
@@ -86,8 +92,40 @@ def _touchpad_scroll_all(self, event):
         canvas.yview_moveto(top - delta_y / height)
 
 
+_Scrollbar = ctk.CTkScrollbar
+_scrollbar_init = _Scrollbar.__init__
+_scrollbar_draw = _Scrollbar._draw
+
+
+def _scrollbar_init_fixed(self, *args, **kwargs):
+    self._draw_job = None
+    _scrollbar_init(self, *args, **kwargs)
+    # _draw ends with the canvas's update_idletasks: a layout pass for the whole app
+    self._canvas.update_idletasks = lambda: None
+
+
+def _scrollbar_set(self, start_value, end_value):
+    start, end = float(start_value), float(end_value)
+    if (start, end) == (self._start_value, self._end_value):
+        return
+    self._start_value, self._end_value = start, end
+    if getattr(self, "_draw_job", None) is None:
+        self._draw_job = self.after_idle(_scrollbar_draw_later, self)
+
+
+def _scrollbar_draw_later(self):
+    self._draw_job = None
+    try:
+        if self.winfo_exists():
+            _scrollbar_draw(self, no_color_updates=True)
+    except tkinter.TclError:
+        pass
+
+
 def apply():
     ctk.CTkButton._on_release = _on_release
     _ScrollableFrame.__init__ = _scrollable_init
     _ScrollableFrame._mouse_wheel_all = _mouse_wheel_all
     _ScrollableFrame._touchpad_scroll_all = _touchpad_scroll_all
+    _Scrollbar.__init__ = _scrollbar_init_fixed
+    _Scrollbar.set = _scrollbar_set
