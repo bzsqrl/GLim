@@ -237,6 +237,7 @@ class EditorPanel(ctk.CTkFrame):
         self.btn_gpu_live = ctk.CTkButton(gpu_row, text="Live", width=50, fg_color=self._gpu_btn_colors[0],
                                           hover_color=self._gpu_btn_colors[1], command=toggle_command(self.toggle_gpu_live))
         self.btn_gpu_live.pack(side="right")
+        W.tip(self.btn_gpu_live, "Measure the GPU's load all the time, while the shader plays (Analyze measures it once).")
         self.lbl_gpu_detail = W.label(extras, "", fg=W.DIM, bg=bg, anchor="w")
         self.lbl_gpu_detail.pack(fill="x", padx=8)
 
@@ -249,10 +250,16 @@ class EditorPanel(ctk.CTkFrame):
         hdr.pack(fill="x", padx=8, pady=(8, 0))
         T.section(hdr, "Parameters").pack(side="left")
         self._params_buttons = [
-            ctk.CTkButton(hdr, text="Save settings", width=110, fg_color=T.ACCENT, hover_color=T.ACCENT_HOVER,
+            ctk.CTkButton(hdr, text="Save Settings", width=110, fg_color=T.ACCENT, hover_color=T.ACCENT_HOVER,
                           command=self.save),
             ctk.CTkButton(hdr, text="Reset", width=60, command=self.reset_settings),
             ctk.CTkButton(hdr, text="Edit", width=50, command=self.toggle_param_edit)]
+        for b, text in zip(self._params_buttons, (
+                f"Save the parameters' values beside the shader, as it opens next time "
+                f"(File › Save Settings, {W.keys('⌘S')}). A right-click on a slider goes back to them.",
+                "Every parameter back to the shader's own default.",
+                "Edit the parameters: rename them, keep one as a constant, change a slider's range.")):
+            W.tip(b, text)
         self._pack_params_buttons()
         self.params_frame = ctk.CTkScrollableFrame(right, fg_color=T.INSET)
         self.params_frame.pack(fill="both", expand=True, padx=8, pady=(4, 8))
@@ -287,12 +294,25 @@ class EditorPanel(ctk.CTkFrame):
         self.btn_blackout = ctk.CTkButton(inner, text="", image=self._eye_images["open"], **small,
                                           command=toggle_command(self.toggle_blackout))
         self.btn_blackout.pack(side="left")
+        K = W.keys
+        W.tip(self.btn_blackout, lambda: (
+            f"Blackout: the picture is faded out. Click to fade it back (Shader › Blackout, {K('⌘B')})."
+            if self.blacked_out else
+            f"Blackout: fade the picture to black over a second, also in the outputs (Shader › Blackout, {K('⌘B')})."))
         self.btn_play = ctk.CTkButton(inner, text="⏸", **small, command=toggle_command(self._toggle_play))
         self.btn_play.pack(side="left", padx=(6, 0))
-        ctk.CTkButton(inner, text="⟲", **small, command=self.restart).pack(side="left", padx=(4, 0))
+        W.tip(self.btn_play, lambda: (
+            f"Pause (Shader › Pause, {K('⇧Space')}; Space with the pointer over the picture)."
+            if self.playing else f"Paused: click to play (Shader › Pause, {K('⇧Space')}; "
+            f"{K('⌥Space') if sys.platform == 'darwin' else 'Ctrl+Space'} steps a frame)."))
+        W.tip(ctk.CTkButton(inner, text="⟲", **small, command=self.restart),
+              f"Restart: the shader's time and feedback from the beginning (Shader › Restart, "
+              f"{K('⇧Delete')}; Delete with the pointer over the picture)."
+              ).pack(side="left", padx=(4, 0))
         self.lbl_fps = ctk.CTkLabel(inner, text="– fps", width=58, anchor="e", font=T.mono(12),
                                     text_color=T.MUTED)
         self.lbl_fps.pack(side="left", padx=(6, 0))
+        W.tip(self.lbl_fps, "Frames a second the picture is drawn at.")
         # The outputs, at the right end
         right = ctk.CTkFrame(inner, fg_color="transparent")
         right.pack(side="right")
@@ -302,6 +322,10 @@ class EditorPanel(ctk.CTkFrame):
                 right, text=self._send_label("spout"), width=60, height=28,
                 command=toggle_command(lambda: self.toggle_sending("spout")))
             self.send_buttons["spout"].pack(side="left", padx=(0, 6))
+            out = "Syphon" if sys.platform == "darwin" else "Spout"
+            W.tip(self.send_buttons["spout"],
+                  f"{out} output on or off: the picture for other apps on this computer, at 1920 × 1080 "
+                  f"(View › {out} Output).")
         # NDI and its size menu share an outline, apart from Spout / Syphon: the
         # size is NDI's alone (Spout / Syphon always send 1920x1080).
         ndi_group = ctk.CTkFrame(right, fg_color=T.ROW, border_width=1,
@@ -311,17 +335,27 @@ class EditorPanel(ctk.CTkFrame):
             ndi_group, text=self._send_label("ndi"), width=44, height=24,
             command=toggle_command(lambda: self.toggle_sending("ndi")))
         self.send_buttons["ndi"].pack(side="left", padx=(2, 1), pady=2)
+        W.tip(self.send_buttons["ndi"], "NDI output on or off: the picture over the network, at the size "
+                                        "beside it (View › NDI Output).")
         self.ndi_size_menu = ctk.CTkOptionMenu(ndi_group, values=list(V.NDI_SIZES), width=74, height=24,
                                                fg_color=T.ROW, button_color=T.ROW,
                                                command=self._ndi_size_choice)
         self.ndi_size_menu.set(self.ndi_size)
         self.ndi_size_menu.pack(side="left", padx=(0, 2), pady=2)
+        W.tip(self.ndi_size_menu, "NDI's frame size (View › NDI Size).")
         # ⧉ (a window over a window): the output window; ⛶: fullscreen.
         self.btn_output = ctk.CTkButton(right, text="⧉", **small, command=toggle_command(self.open_output_window))
         self.btn_output.pack(side="left", padx=(6, 0))
         self.btn_fullscreen = ctk.CTkButton(right, text="⛶", **small,
                                             command=toggle_command(self._toggle_fullscreen))
         self.btn_fullscreen.pack(side="left", padx=(4, 0))
+        W.tip(self.btn_output, lambda: (
+            f"The picture is detached, in its own window. Click to put it back (View › Detach, {K('⌘D')}; "
+            "or double-click the picture)." if self._output_btn_open else
+            f"Detach: the picture in a window of its own, to move to a projector (View › Detach, {K('⌘D')}; "
+            "or double-click the picture)."))
+        W.tip(self.btn_fullscreen, f"Full screen (View › Enter Full Screen, {K('⌘F')}; Esc returns). "
+                                   f"{K('⇧⌘F')}: on another display.")
         self._output_btn_colors = (self.btn_output.cget("fg_color"), self.btn_output.cget("hover_color"))
         self._output_btn_open = False
         self._fullscreen_btn_on = False
@@ -330,10 +364,17 @@ class EditorPanel(ctk.CTkFrame):
         auto.pack(side="right", padx=(0, 10))
         auto_col = ctk.CTkFrame(auto, fg_color="transparent")
         auto_col.pack(side="left")
-        self.btn_auto = ctk.CTkButton(auto_col, text="Auto", width=50, height=25,
+        # ▶ / ■: Auto Advance, as Whorld's Perform Bar (where "Auto" is Automatic Quality)
+        self.btn_auto = ctk.CTkButton(auto_col, text="▶", width=40, height=25,
                                       command=toggle_command(self._toggle_auto))
         self.btn_auto.pack()
-        self.auto_line = tk.Canvas(auto_col, width=W.px(50), height=3, bg=_tk_bg(auto_col),
+        W.tip(self.btn_auto, lambda: (
+            f"Auto Advance is on: the next shader every {self._fmt_seconds(self.auto_seconds)} seconds, "
+            f"the line showing the time left. Click to stop (Shader › Auto Advance, {K('⇧⌘P')})."
+            if self.auto else
+            f"Auto Advance: the next shader every so many seconds, set beside it (Shader › Auto Advance, "
+            f"{K('⇧⌘P')}). Right-click for a usual time."))
+        self.auto_line = tk.Canvas(auto_col, width=W.px(40), height=3, bg=_tk_bg(auto_col),
                                    highlightthickness=0, bd=0)
         self.auto_line.pack(fill="x")
         self._auto_line = self.auto_line.create_rectangle(0, 0, 0, 3, fill=T.ACCENT, width=0)
@@ -348,6 +389,7 @@ class EditorPanel(ctk.CTkFrame):
         self.entry_auto = ctk.CTkEntry(auto, width=42, height=26, justify="right")
         self.entry_auto.insert(0, self._fmt_seconds(self.auto_seconds))
         self.entry_auto.pack(side="left", padx=(4, 0))
+        W.tip(self.entry_auto, "Seconds each shader plays for with Auto Advance (at least 1; Return applies it).")
         self.entry_auto.bind("<Return>", self._apply_auto_seconds)
         self.entry_auto.bind("<KP_Enter>", self._apply_auto_seconds)
         self.entry_auto.bind("<FocusOut>", self._apply_auto_seconds)
@@ -364,6 +406,10 @@ class EditorPanel(ctk.CTkFrame):
         self.lbl_place_cur.pack(side="right")
         self.lbl_place_cur.bind("<Button-1>", lambda e: self.step_queue(-1))
         self.lbl_place_all.bind("<Button-1>", lambda e: self.step_queue(1))
+        W.tip(self.lbl_place_cur, f"The shader's place in the playlist. Click for the previous one "
+                                  f"(Shader › Previous Shader, {K('⌘↑')}).")
+        W.tip(self.lbl_place_all, f"How many shaders the playlist has. Click for the next one "
+                                  f"(Shader › Next Shader, {K('⌘↓')}).")
         # The shader playing, or the control just changed (fills what's left)
         # width=1 (character): it fills what's left and clips a long text, so the
         # bar's width never depends on what it says.
@@ -518,6 +564,9 @@ class EditorPanel(ctk.CTkFrame):
         self.res = res
         self.settings = settings
         self.shader_path = shader_path
+        # The title bar names the shader playing, as Whorld's names the patch
+        name = os.path.splitext(os.path.basename(shader_path))[0] if shader_path else ""
+        self.winfo_toplevel().title(f"{name} — GLim" if name else "GLim")
         if not keep_time:                   # a shader loaded, not recompiled after a settings change
             self._loaded = {}
         if shader_path and shader_path == self.cue_path:
@@ -1291,7 +1340,7 @@ class EditorPanel(ctk.CTkFrame):
         self.auto = not self.auto
         self._auto_elapsed = 0.0
         fg, hover = (T.ACCENT, T.ACCENT_HOVER) if self.auto else self._auto_btn_colors
-        self.btn_auto.configure(fg_color=fg, hover_color=hover)
+        self.btn_auto.configure(fg_color=fg, hover_color=hover, text="■" if self.auto else "▶")
         if self.auto:
             self.log(f"Slideshow on: next shader every {self._fmt_seconds(self.auto_seconds)} s.")
         self._update_queue_label()

@@ -25,6 +25,7 @@ from glim import updates as ffupdates                               # noqa: E402
 from editor_panel import EditorPanel, gpu_cache_key, toggle_command    # noqa: E402
 import ctk_fixes                                                       # noqa: E402
 import error_log                                                       # noqa: E402
+import fast_widgets as W                                               # noqa: E402
 import swipe                                                           # noqa: E402
 import theme as T                                                      # noqa: E402
 from osc_remote import OscRemote                                       # noqa: E402
@@ -157,7 +158,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
             ctk.set_appearance_mode("Light" if T.MODE == "light" else "Dark")
         T.apply(self)                       # colours and fonts, before any widget
 
-        self.title(f"GLim {__version__}")
+        self.title("GLim")                  # then the shader playing, as Whorld shows the patch (show_title)
         # Fit the screen (minus taskbar), up to 1440x900.
         sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
         w, h = min(1440, sw - 60), min(900, sh - 110)
@@ -451,10 +452,15 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         self._tools = tools = ctk.CTkFrame(tab, fg_color="transparent")
         tools.grid(row=0, column=0, padx=10, pady=10, sticky="ew")
 
-        ctk.CTkButton(tools, text="+", width=36, height=28, font=ctk.CTkFont(size=20, weight="bold"),
-                      command=self.open_file).pack(side="left", padx=(0, 6))
-        ctk.CTkButton(tools, text="", image=_disk_icon(), width=36, height=28,
-                      command=self.save_file).pack(side="left", padx=(0, 6))
+        K = W.keys
+        W.tip(ctk.CTkButton(tools, text="+", width=36, height=28, font=ctk.CTkFont(size=20, weight="bold"),
+                            command=self.open_file),
+              f"Open a shader (File › Open Shader…, {K('⌘O')}). Or drop one on the window."
+              ).pack(side="left", padx=(0, 6))
+        W.tip(ctk.CTkButton(tools, text="", image=_disk_icon(), width=36, height=28,
+                            command=self.save_file),
+              f"Save the code box's shader code as a file (File › Save Code As…, {K('⇧⌘S')})."
+              ).pack(side="left", padx=(0, 6))
 
         ctk.CTkLabel(tools, text="Output name", font=T.ui(12), text_color=T.DIM).pack(side="left", padx=(8, 8))
         self.entry_plugin_name = ctk.CTkEntry(tools, width=200, placeholder_text="PluginName")
@@ -476,6 +482,11 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         self.btn_analyze_single = ctk.CTkButton(tools, text="Analyze", width=80,
                                                 command=self._analyze_single)
         self.btn_analyze_single.pack(side="right", padx=(0, 6))
+        W.tip(self.btn_analyze_single, f"Read the code box again and measure the shader's GPU load "
+                                       f"(Shader › Analyze, {K('⌘Return')}).")
+        W.tip(self.btn_build_single, "Build the shader as an FFGL plugin for Resolume (File › Build FFGL Plugin).")
+        W.tip(self.btn_export_isf_single, "Save the shader as an ISF file for MadMapper and other ISF hosts "
+                                          "(File › Export ISF…).")
 
         # Paned Window (Row 1) - horizontal resizable split
         self.panes = tk.PanedWindow(tab, orient=tk.HORIZONTAL, bg=T.WINDOW,
@@ -755,6 +766,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         check(view, "Detach", "detach", ed.open_output_window, A("D"))
         view.add_separator()
         check(view, "Show Perform Bar", "bar", lambda: ed.set_bar_shown(not ed.bar_shown), A("B", opt=True))
+        check(view, "Show Tips on Hover", "tips", self.toggle_tips, A("I", opt=True))
         view.add_separator()
         sender = "Syphon" if mac else "Spout"
         # no key: ⇧⌘Y (Whorld's) is macOS's Make New Sticky Note, which Tk can't keep from running
@@ -804,7 +816,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
             out_open = bool(out and out.win and not out.closed)
             full = bool(out_open and out.fullscreen)
             on = {"pause": not ed.playing, "auto": ed.auto, "blackout": ed.blacked_out,
-                  "detach": out_open and out.windowed, "bar": ed.bar_shown,
+                  "detach": out_open and out.windowed, "bar": ed.bar_shown, "tips": W.Tip.shown,
                   "spout": ed.send_on.get("spout", False), "ndi": ed.send_on.get("ndi", False)}
             for key, var in state.items():
                 var.set(bool(on.get(key)))
@@ -822,6 +834,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         for m in (shader, view):
             m.configure(postcommand=refresh)
         tk.Tk.configure(self, menu=bar)
+        W.Tip.shown = ffprefs.load().get("tips", True)     # View > Show Tips on Hover (⌥⌘I)
         self._bind_menu_keys()
 
     def _one_full_screen(self):
@@ -854,6 +867,16 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         if not mac:
             keys += [("<Control-comma>", self.show_settings),
                      ("<F1>", lambda: webbrowser.open("https://glim.sqrl.biz/USER_MANUAL"))]
+        if mac:
+            # ⌥⌘I: Tk names the key by what Option makes of it (a dead key, unnamed),
+            # so match the I key itself (macOS key code 34, in the top byte)
+            def tips_key(e):
+                if e.keycode >> 24 == 34 and e.state & 0x18 == 0x18 and not e.state & 0x1:
+                    self.toggle_tips()
+                    return "break"
+            self.bind_all("<KeyPress>", tips_key, add="+")
+        else:
+            keys.append(("<Control-Alt-i>", self.toggle_tips))
         for seq, fn in keys:
             self.bind_all(seq, run(fn))
         if not mac:
@@ -873,6 +896,13 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
                 os.startfile(path)
         except OSError as e:
             self.log(f"Couldn't show {path}: {e}")
+
+    def toggle_tips(self):
+        """View > Show Tips on Hover (⌥⌘I), as Whorld's: kept for the next launch."""
+        W.Tip.shown = not W.Tip.shown
+        data = ffprefs.load()
+        data["tips"] = W.Tip.shown
+        ffprefs.save(data)
 
     def show_settings(self, tab=None):
         """The Settings window (src/settings_window.py)."""

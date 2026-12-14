@@ -7,7 +7,7 @@ GLim comes with 18 shaders you can use however you like. Shaders written by othe
 **Play shaders live**
 
 - **Ready to play:** GLim opens in **Perform**, a large picture with the playlist beside it and the Perform Bar under it, playing the first shader of its shader folder (Documents › GLim › Shaders, or a folder you choose), with the rest of the folder lined up in the **Queue**.
-- **Playlists:** drop a folder of shaders on the **Queue** tab, then play through them with **↓** / **↑** (cue the next with **→** and play it with **Return**, as in Whorld), or click **Auto** to play them as a slideshow that changes every few seconds and loops.
+- **Playlists:** drop a folder of shaders on the **Queue** tab, then play through them with **↓** / **↑** (cue the next with **→** and play it with **Return**, as in Whorld), or click **▶** in the Perform Bar (**Auto Advance**) to play them as a slideshow that changes every few seconds and loops.
 - **Fullscreen and output window:** show the shader fullscreen, or in its own window on a second monitor or a projector, while GLim stays free to use.
 - **Spout / Syphon:** send it to Resolume, MadMapper, OBS, TouchDesigner and other apps on the same computer, at 1920×1080 and about 60 fps, GPU to GPU (Spout on Windows, Syphon on macOS).
 - **NDI®:** send it over the network to other computers, at 1080p or 720p and 30 fps.
@@ -94,7 +94,7 @@ A first tour, with the shaders that come with GLim:
 
 1. GLim opens in **Perform**, playing the first shader, with the playlist on the left and a slider, switch or menu for each of its parameters on the right. Click a shader in the playlist to cue it, double-click to play it.
 2. Move a slider to change the shader as it plays.
-3. With the pointer over the preview, press **↓** and **↑** to play the next and previous shader in the queue (see *Playlist keys* below), or click **Auto** to play it as a slideshow.
+3. With the pointer over the preview, press **↓** and **↑** to play the next and previous shader in the queue (see *Playlist keys* below), or click **▶** (**Auto Advance**) to play it as a slideshow.
 4. Click **⧉** in the Perform Bar (or double-click the picture) to open an output window. Drag it to a second monitor and press **⌘F** (Windows: **Ctrl+F**) to make it fullscreen; **Esc** brings it back.
 5. Switch to **Studio** and click **Build FFGL** to make a plugin of the shader that's showing (this needs the build tools above). GLim asks where to put the plugin (`.dll` on Windows, `.bundle` on macOS): choose **Documents\Resolume Arena\Extra Effects** (macOS: `~/Documents/Resolume Arena/Extra Effects`), which Resolume scans by default (more folders can be added in Resolume's *Preferences → Video*). The first time, the dialog opens there if that folder exists. The first build takes about a minute, because it sets up a build workspace and compiles the FFGL SDK; after that, a plugin takes a couple of seconds.
 6. Restart Resolume. A shader that makes its own picture appears under **Sources**, one that changes a clip under **Effects**.
@@ -173,8 +173,10 @@ The row of live controls under the picture (in Studio, along the bottom, where t
 - **Frames a second** of the output (the output window, fullscreen or sending), amber when frames came late in the last second; *– fps* while nothing is output.
 - **The shader playing**, dimmed (in red, after *Blackout ·*, while blacked out); for five seconds after you change a control (a slider, OSC or TouchOSC), that control and its value instead; and warnings and errors, in amber or red.
 - **The place in the playlist** (e.g. *5 / 18*): click the left number for the previous shader, the right one for the next. **▷ 7** shows the cue.
-- **Auto**, the slideshow, and its time in seconds: the line under Auto fills toward the next shader. Right-click **Auto** for a usual length (5 seconds to 2 minutes).
+- **▶ Auto Advance**, the slideshow (**■** while on, as in Whorld), and its time in seconds: the line under it fills toward the next shader. Right-click it for a usual length (5 seconds to 2 minutes).
 - At the right end, the outputs: **Syphon** (Windows: **Spout**), **NDI** and its size, **⧉** the output window and **⛶** fullscreen.
+
+Rest the pointer on any of them for a moment to see what it does and its menu item and key, as in Whorld (**View › Show Tips on Hover** turns the tips off and on).
 
 ### Menus
 
@@ -182,7 +184,7 @@ GLim's menus follow Whorld's, with the same names and keys (Windows: **Ctrl** fo
 - **File:** **Open Shader…** (**⌘O**, the **+** in Studio), **Save Settings** (**⌘S**, the parameters' values beside the shader), **Save Code As…** (**⇧⌘S**), **Add Shaders to Queue…** and **Add Folder to Queue…**, **Build FFGL Plugin** and **Export ISF…** (the shader in Studio), and **Show Shaders Folder** / **Show Exports Folder**. On Windows also **Settings…** (**Ctrl+,**) and **Exit**.
 - **Edit:** Undo, Redo, Cut, Copy, Paste, Delete and Select All, for the text field or code box you're typing in.
 - **Shader** (Whorld's Image menu): **Pause** (**⇧Space**), **Step** (**⌥Space**; Windows **Ctrl+Space**), **Restart** (**⇧Delete**, not while you type; or **Delete** with the pointer over the picture or in the output window, as Whorld's Clear), **Next Shader** / **Previous Shader** (**⌘↓** / **⌘↑**), **Random Shader** (**⌘/**), **Auto Advance** (**⇧⌘P**, the slideshow), **Blackout** (**⌘B**), the **Cue** menu (Go, Cue Next / Previous, ten at a time, First, Last and Random, with their keys in the names), and **Analyze** (**⌘Return**). A check mark shows what's on.
-- **View:** **Enter Full Screen** (**⌘F**), **Enter Full Screen on Other Display** (**⇧⌘F**; while full screen, on to the next display; only with more than one), **Detach** (**⌘D**: the output window, as double-clicking the picture; again to dock it), **Show Perform Bar** (**⌥⌘B**; remembered for next time), and the outputs: **Syphon Output** (Windows: **Spout Output**), **NDI Output** and **NDI Size**. Syphon has no key: Whorld's ⇧⌘Y is also macOS's Make New Sticky Note, which GLim can't keep from running.
+- **View:** **Enter Full Screen** (**⌘F**), **Enter Full Screen on Other Display** (**⇧⌘F**; while full screen, on to the next display; only with more than one), **Detach** (**⌘D**: the output window, as double-clicking the picture; again to dock it), **Show Perform Bar** (**⌥⌘B**; remembered for next time), **Show Tips on Hover** (**⌥⌘I**; Windows **Ctrl+Alt+I**; remembered), and the outputs: **Syphon Output** (Windows: **Spout Output**), **NDI Output** and **NDI Size**. Syphon has no key: Whorld's ⇧⌘Y is also macOS's Make New Sticky Note, which GLim can't keep from running.
 - **Window:** Perform, Studio and Queue (**⌃⌘1** / **2** / **3**).
 - **Help:** GLim Help (the manual online; Windows **F1**), Report a Bug…, Request a Feature…; on Windows also Check for Updates… (on macOS it's in the GLim menu).
 
@@ -380,7 +382,7 @@ GLim's Studio tab can be controlled from a phone, a tablet or another computer o
 
 **Settings → Input** (macOS: **GLim → Settings…**, ⌘,; on both, **Settings** at the right of the Log heading) has the **OSC remote control** switch and the two ports: **receive**, where GLim listens, and **send**, where it replies. Changes apply at once. The line under the switch says whether GLim is listening and which devices it's sending to, or why it isn't running. Up to 0.9.0-beta.5 GLim used ports 8000 and 8001; it moved so that GLim and Whorld (which uses 8000 and 8001) can run at the same time. If you set up TouchOSC for an earlier GLim, change its connection's ports to 8010 and 8011, or set GLim's back to 8000 and 8001 here. The first time, Windows Firewall asks whether GLim may use the network: allow it on private networks, or other devices can't reach it. macOS asks for Local Network access.
 
-It controls what the Perform Bar does: Blackout, play / pause, restart, the previous / next shader, the cue and Go, the slideshow (**Auto** and its time), the output window and fullscreen, Spout (Syphon on macOS), NDI and its size, and the loaded shader's parameters. Not the queue, **Build FFGL**, **Export ISF** or **Analyze**.
+It controls what the Perform Bar does: Blackout, play / pause, restart, the previous / next shader, the cue and Go, the slideshow (**Auto Advance** and its time), the output window and fullscreen, Spout (Syphon on macOS), NDI and its size, and the loaded shader's parameters. Not the queue, **Build FFGL**, **Export ISF** or **Analyze**.
 
 You need [TouchOSC](https://hexler.net/touchosc) (by hexler, for Windows, macOS, iOS and Android). **TouchOSC layouts** are in the `touchosc` folder:
 
@@ -456,7 +458,7 @@ The easiest way is **Report a Bug** or **Request a Feature**, at the right of th
 When something goes wrong, please include:
 
 - **What you did, what happened, and what you expected.**
-- **GLim's version:** it's in the title bar and the log's first line (e.g. `GLim 0.9.0-beta.3`).
+- **GLim's version:** it's in the log's first line (e.g. `GLim 0.9.0-beta.3`). The title bar names the shader playing, as Whorld's names the patch.
 - **Your computer:** Windows or macOS version, and the `GPU: …` line from the log.
 - **The log file, `GLim.log`:** it has everything the Log panel showed, plus the details of any error and, if GLim crashed, what it was doing. It's in `%APPDATA%\GLim` (macOS: `~/Library/Application Support/GLim`; in Finder, **Go → Go to Folder…** and paste that). Attach it, or `GLim.old.log` if the problem was a while ago. When something fails, the Log panel shows a line starting with *ERROR* that says where the file is.
 - **The shader**, if it's about one: paste its code, or attach the shader file and its `.glim.json` (if it has one) in a zip.

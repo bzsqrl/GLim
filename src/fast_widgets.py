@@ -5,6 +5,7 @@ building many is slow: a 13-slider parameter list took about half a second,
 and the parameter editor is rebuilt on every shader switch (the queue
 slideshow, ↓ / ↑). These native widgets take a fraction of that. They look
 flatter (square corners) but behave the same."""
+import sys
 import tkinter as tk
 from tkinter import font as tkfont
 from tkinter import ttk
@@ -92,6 +93,122 @@ def entry(parent, chars):
                     highlightcolor=ACCENT, selectbackground=ACCENT, selectforeground=T.ON_ACCENT,
                     disabledbackground=ROW, disabledforeground=MUTED)
 
+
+
+def keys(mac):
+    """A shortcut as this platform writes it: "⇧⌘P" on macOS, "Ctrl+Shift+P"
+    elsewhere (tips name the menu item's key, as Whorld's do)."""
+    if sys.platform == "darwin":
+        return mac
+    mods, i = [], 0
+    names = {"⌃": "Ctrl", "⌘": "Ctrl", "⇧": "Shift", "⌥": "Alt"}
+    while i < len(mac) and mac[i] in names:
+        if names[mac[i]] not in mods:
+            mods.append(names[mac[i]])
+        i += 1
+    order = [m for m in ("Ctrl", "Shift", "Alt") if m in mods]
+    return "+".join(order + [mac[i:]])
+
+
+class Tip:
+    """A hover tip, as Whorld's: shown after a moment with the pointer still
+    over the widget, gone when it leaves or clicks. `text` may be a function,
+    for a tip that follows the widget's state. Tip.shown turns them all off
+    (View > Show Tips on Hover)."""
+    DELAY_MS = 700
+    shown = True
+    _open = None                    # the tip showing now, if any
+
+    def __init__(self, widget, text):
+        self.widget, self.text = widget, text
+        self._job = None
+        for w in self._parts(widget):
+            w.bind("<Enter>", self._enter, add="+")
+            w.bind("<Leave>", self._leave, add="+")
+            w.bind("<ButtonPress>", self._hide, add="+")
+
+    @staticmethod
+    def _parts(widget):
+        """A CustomTkinter widget is a frame round a canvas and a label: the
+        pointer is over one of those, not the frame."""
+        parts = [widget]
+        for name in ("_canvas", "_text_label", "_image_label", "_entry"):
+            p = getattr(widget, name, None)
+            if p is not None:
+                parts.append(p)
+        return parts
+
+    def _enter(self, event):
+        if self._job is None and Tip.shown:
+            self._job = self.widget.after(self.DELAY_MS, self._show)
+
+    def _leave(self, event):
+        # Leaving one part for another of the same widget isn't leaving it
+        x, y = self.widget.winfo_pointerxy()
+        over = self.widget.winfo_containing(x, y)
+        if over is not None and any(over is p for p in self._parts(self.widget)):
+            return
+        self._hide()
+
+    def _hide(self, event=None):
+        if self._job is not None:
+            self.widget.after_cancel(self._job)
+            self._job = None
+        if Tip._open is not None and Tip._open[0] is self:
+            Tip._open[1].destroy()
+            Tip._open = None
+
+    def _show(self):
+        self._job = None
+        text = self.text() if callable(self.text) else self.text
+        if not text or not Tip.shown or not self.widget.winfo_viewable():
+            return
+        if Tip._open is not None:
+            Tip._open[1].destroy()
+        win = tk.Toplevel(self.widget)
+        win.withdraw()
+        win.overrideredirect(True)
+        if sys.platform == "darwin":
+            try:                            # a help tag: no focus, no window shadow of its own
+                win.tk.call("::tk::unsupported::MacWindowStyle", "style", win._w, "help", "none")
+            except tk.TclError:
+                pass
+        tk.Label(win, text=text, justify="left", wraplength=px(320), font=_font,
+                 bg=T.PANEL, fg=T.FG, bd=0, padx=px(8), pady=px(5),
+                 highlightthickness=1, highlightbackground=T.BORDER_STRONG).pack()
+        win.update_idletasks()
+        x, y = self.widget.winfo_pointerxy()
+        w, h = win.winfo_reqwidth(), win.winfo_reqheight()
+        sw, sh = win.winfo_screenwidth(), win.winfo_screenheight()
+        x = min(max(0, x + px(10)), sw - w - 4)
+        y = y + px(20) if y + px(20) + h < sh else y - h - px(10)
+        win.geometry(f"+{x}+{y}")
+        win.deiconify()
+        win.lift()
+        Tip._open = (self, win)
+        self.widget.after(500, self._watch)
+
+    def _watch(self):
+        """Gone once the pointer has left the widget, even with no <Leave>
+        (the view changed, or the widget was hidden under the pointer)."""
+        if Tip._open is None or Tip._open[0] is not self:
+            return
+        try:
+            x, y = self.widget.winfo_pointerxy()
+            over = self.widget.winfo_containing(x, y)
+        except tk.TclError:
+            over = None
+        if over is None or not self.widget.winfo_viewable() or \
+                not any(over is p for p in self._parts(self.widget)):
+            self._hide()
+        else:
+            self.widget.after(500, self._watch)
+
+
+def tip(widget, text):
+    """Give widget a hover tip; returns the widget."""
+    Tip(widget, text)
+    return widget
 
 class Scale(tk.Canvas):
     """A slider drawn as Whorld's (a round knob, and the track filled up to it in

@@ -279,7 +279,7 @@ class SettingsWindow(ctk.CTkToplevel):
         for i, hue in enumerate(("#5b2bd6", "#d62b8f", "#2bd6c3")):
             cv.create_oval(30 + i * 40, 30 + i * 8, 100 + i * 40, 100 + i * 8, outline=hue, width=3)
         cv.create_rectangle(198, 8, w - 8, h - 8, fill=c["panel"], outline=c["line"])
-        cv.create_text(208, 20, text="Parameters", anchor="w", fill=c["text_dim"], font=ui(11, "bold"))
+        cv.create_text(208, 20, text="Parameters", anchor="w", fill=c["text"], font=ui(12, "bold"))
         for i, (name, v, focus) in enumerate((("speed", 0.6, False), ("zoom", 0.3, True),
                                               ("hue", 0.8, False))):
             y = 40 + i * 24

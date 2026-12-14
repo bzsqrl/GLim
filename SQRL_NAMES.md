@@ -1,0 +1,44 @@
+# sqrl names
+
+The words the sqrl apps (GLim, Whorld for Mac) use for the same things, so a
+performer who knows one knows the other. Use these names on screen, in menus,
+tips and manuals. When a feature is added to one app that the other has, take
+the other's name and key. CC0: copy freely.
+
+## Shared words
+
+| Name | Means | Key (macOS; Windows Ctrl for ⌘, Alt for ⌥) |
+|---|---|---|
+| Perform | The layout for playing live: the picture first | ⌃⌘1 |
+| Edit (Whorld) / Studio (GLim) | The layout for making: every control. GLim's keeps its name, as it also builds plugins | ⌃⌘2 |
+| Perform Bar | The row of live controls under the picture | View › Show Perform Bar, ⌥⌘B |
+| Blackout | Fade the picture to black and back, also in the outputs; the eye | ⌘B |
+| Pause / Step | Stop the picture's time / move it on one frame | Pause: Space (Whorld), ⇧Space (GLim) |
+| Auto Advance | Play the playlist's next item every so many seconds; ▶, ■ while on | Whorld ⌥⌘L, GLim ⇧⌘P |
+| Next / Previous | The playlist's next or previous item, at once | ⌘↓ / ⌘↑ |
+| Cue / Go | Choose the next item without playing it (▷), then play it | ⌥↓ ⌥↑ / Return |
+| Detach | The picture in a window of its own, for a projector; again to put it back | ⌘D; double-click the picture |
+| Enter Full Screen | The picture full screen | ⌘F; ⇧⌘F on another display; Esc returns |
+| Syphon Output (macOS) / Spout Output (Windows) | The picture for other apps on the computer | View menu |
+| NDI Output | The picture over the network | View menu |
+| Show Tips on Hover | Tips naming what a control does, and its menu item and key | ⌥⌘I |
+| Parameters | The controls of the patch or shader playing | |
+| Save Settings | Keep the parameters' values with the shader (GLim) | ⌘S |
+| Settings | The app's settings window: General, Appearance, Input, in that order | ⌘, |
+| Appearance | The theme shared by the apps (`SQRL_THEMES.md`) | |
+
+## Style
+
+- **Headings** are written as titles in regular case, semibold, in the text
+  colour: "Parameters", not PARAMETERS.
+- **Menu items and buttons** in title case ("Save Settings", "Show Tips on
+  Hover"); an item that opens a window or asks for a file ends with "…".
+- **Tips** say what a control does in a sentence, then its menu item and key in
+  brackets: "Blackout: fade the picture to black over a second (Shader ›
+  Blackout, ⌘B)." A tip follows the control's state ("…is on: click to stop").
+- **Paths** to menu items use ›: View › Show Perform Bar.
+- **The title bar** names what's playing: Whorld shows the patch, as a macOS
+  document; GLim adds its own name ("circleWeave — GLim"), which Windows needs.
+- **Icons** mean the same in both: the eye (Blackout), ⏸ ▶ (pause, in GLim),
+  ▶ ■ (Auto Advance), ⧉ (Detach), ⛶ (full screen).
+- **Colours** come from the theme's roles, never fixed (`SQRL_THEMES.md`).

@@ -72,8 +72,9 @@ def mono(size=13):
 
 
 def section(parent, text, **kw):
-    """A small section label: PREVIEW, PARAMETERS, BUILD LOG."""
-    return ctk.CTkLabel(parent, text=text.upper(), font=ui(11, "bold"), text_color=DIM, **kw)
+    """A section's heading (Preview, Parameters, Log), as Whorld's panel titles:
+    as written, semibold, in the text colour."""
+    return ctk.CTkLabel(parent, text=text, font=ui(13, "bold"), text_color=FG, **kw)
 
 
 _LOG_ERROR = re.compile(r"\b(ERROR|EXCEPTION)\b|failed|does not compile|unavailable|✗")
