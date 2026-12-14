@@ -12,7 +12,7 @@ The rest of this page is about running GLim from source.
 
 ### Windows
 
-Needs Python 3.10 (the version GLim is built and tested with). To build plugins you also need CMake and Visual Studio's C++ tools (the free Build Tools are enough).
+Needs Python 3.13 (the version GLim is built and tested with; SpoutGL has no wheels for newer ones yet). To build plugins you also need CMake and Visual Studio's C++ tools (the free Build Tools are enough).
 
 ```
 python -m venv venv

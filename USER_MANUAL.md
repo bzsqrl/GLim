@@ -479,7 +479,7 @@ Attach the `selftest.log` from the `selftest` folder (the plugin it builds there
 
 ### Prerequisites (Windows)
 
-- **Python 3.10+** with the packages in `requirements.txt`: `venv\Scripts\pip install -r requirements.txt`
+- **Python 3.11 to 3.13** with the packages in `requirements.txt`: `venv\Scripts\pip install -r requirements.txt`
 - **CMake**: on your PATH, in its default folder (`C:\Program Files\CMake`), or the one that comes with Visual Studio
 - **Visual Studio 2022+ or the Build Tools**, with the "Desktop development with C++" workload
 - An OpenGL 4.1 GPU.

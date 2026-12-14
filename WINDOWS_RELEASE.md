@@ -13,12 +13,12 @@ Check these by hand, because no Windows build has had them yet:
 - **Error log** (beta 4): `GLim.log` in `%APPDATA%\GLim`, next to `prefs.json`: the Log panel's lines, tracebacks and crash reports.
 - **The output window stays on top** (beta 4): the detached output window uses GLFW's FLOATING hint on Windows. **This has never been tested on Windows.** Detach the output and click GLim's window: the output should stay in front. Fullscreen, then Esc, should bring it back to floating, still in front.
 - **Fix for `o -= o;`** (beta 5, `glim/convert.py`): Shadertoy shaders that start with it had garbage pixels.
-- **Not on Windows:** two-finger swipes, and the Tk 9 scrolling fixes, are macOS only. Windows stays on Python 3.10 with Tk 8.6.
+- **Not on Windows:** two-finger swipes, and the Tk 9 scrolling fixes, are macOS only. Windows uses Python 3.13 with Tk 8.6 (3.10 until Pillow 13, which fixes its security alerts and needs 3.11).
 - **Packaging:** `requirements.txt` now pins most packages (PyInstaller 6.22.3, certifi, …). `GLim.spec` changed only in its Mac block.
 
 ## 1. Prerequisites (the laptop should already have them)
 
-- **64-bit Python 3.10** (`py -3.10 --version`): GLim's Windows build uses 3.10, and Pillow 13 and Markdown 3.11 need 3.11, so those two stay unpinned on Windows.
+- **64-bit Python 3.13** (`py -3.13 --version`): GLim's Windows build uses 3.13, the newest SpoutGL 0.1.1 has wheels for. Install it from python.org if `py` doesn't list it.
 - **Git**, and **GitHub CLI** (`gh auth status`) to upload to the release.
 - **CMake** and **Build Tools for Visual Studio** with "Desktop development with C++": the self-test builds a plugin.
 - A GPU with OpenGL 4.1.
@@ -43,7 +43,7 @@ The requirements changed a lot since beta 3, so start over rather than upgrading
 
 ```powershell
 if (Test-Path venv) { Remove-Item -Recurse -Force venv }
-py -3.10 -m venv venv
+py -3.13 -m venv venv
 venv\Scripts\python -m pip install --upgrade pip
 venv\Scripts\pip install -r requirements.txt
 venv\Scripts\pip check
@@ -52,7 +52,6 @@ venv\Scripts\pip freeze > $env:TEMP\glim-win-freeze.txt
 
 **Pin the Windows versions.** `requirements.txt` says the Windows build "leaves a few unpinned until it's next made", and this is that build. From the freeze, pin with `; sys_platform == "win32"`:
 - `SpoutGL`;
-- `pillow` and `markdown` (the newest versions that support 3.10);
 - anything Windows pulls in that isn't listed, such as numpy and pugixml-cython for cyndilib, and darkdetect.
 
 Update the header's comment so it no longer says Windows is unpinned. Then rebuild the venv from the edited file to check that it installs. These pins are a repo change: commit them in step 10.
