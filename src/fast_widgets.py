@@ -31,12 +31,13 @@ TROUGH = T.BORDER
 DISABLED = T.LINE
 
 _font = None
+_mono = None            # the value boxes: digits that don't shift as a value changes
 _scaling = 1.0
 
 
 def setup(widget):
     """Fonts and ttk styles, once (after the app window exists)."""
-    global _font, _scaling
+    global _font, _mono, _scaling
     if _font is not None:
         return
     try:
@@ -47,6 +48,7 @@ def setup(widget):
     if family not in tkfont.families(widget):
         family = tkfont.nametofont("TkDefaultFont", root=widget).cget("family")
     _font = tkfont.Font(root=widget, family=family, size=-round(13 * _scaling))   # px, like CTk
+    _mono = tkfont.Font(root=widget, family=T.MONO_FAMILY, size=-round(12 * _scaling))
     st = ttk.Style(widget)
     if st.theme_use() != "clam":        # the native themes ignore colours
         st.theme_use("clam")
@@ -72,12 +74,16 @@ def font():
     return _font
 
 
+def mono():
+    return _mono
+
+
 def frame(parent, bg=ROW, **kw):
-    return tk.Frame(parent, bg=bg, highlightthickness=0, bd=0, **kw)
+    return tk.Frame(parent, **{"bg": bg, "highlightthickness": 0, "bd": 0, **kw})
 
 
 def label(parent, text="", fg=FG, bg=ROW, **kw):
-    return tk.Label(parent, text=text, fg=fg, bg=bg, font=_font, bd=0, **kw)
+    return tk.Label(parent, **{"text": text, "fg": fg, "bg": bg, "font": _font, "bd": 0, **kw})
 
 
 def entry(parent, chars):
@@ -87,47 +93,146 @@ def entry(parent, chars):
                     disabledbackground=ROW, disabledforeground=MUTED)
 
 
-class Scale(ttk.Scale):
-    """A slider that behaves like CTkSlider: set() doesn't call the command (ttk's
-    does, which would save every default as an edit), and a click on the track
-    jumps there (ttk moves one unit) and can be dragged on from there. On macOS a
-    sideways two-finger swipe moves it (swipe.py)."""
+class Scale(tk.Canvas):
+    """A slider drawn as Whorld's (a round knob, and the track filled up to it in
+    the accent colour; from 0 when the range spans 0), with ttk.Scale's calls
+    (get, set, configure(from_, to, length), cget, state, instate) so the rows
+    use it as one. set() doesn't call the command; a click on the track jumps
+    there and can be dragged on; a drag on the knob keeps it under the pointer.
+    On macOS a sideways two-finger swipe moves it (swipe.py). With the keyboard
+    focus (a click; then ← / → step it) the knob turns amber. A canvas, not a
+    CustomTkinter widget: a parameter list builds quickly."""
 
     def __init__(self, parent, lo, hi, command=None):
-        self._command, self._quiet = command, False
-        super().__init__(parent, from_=lo, to=hi, orient="horizontal", style="GLim.Horizontal.TScale",
-                         command=self._changed)
-        self.bind("<Button-1>", self._jump, add=True)
+        self._command = command
+        self._lo, self._hi, self._value = float(lo), float(hi), float(lo)
+        self._disabled = self._hover = self._focus = False
+        self._grab = None           # a drag: the pointer's distance from the knob's centre
+        self._r = px(7)             # the knob's radius
+        super().__init__(parent, height=2 * self._r + px(4), width=px(120), bg=parent.cget("bg"),
+                         highlightthickness=0, bd=0, takefocus=1)
+        self._track = self.create_line(0, 0, 0, 0, width=px(4), capstyle="round", fill=TROUGH)
+        self._fill = self.create_line(0, 0, 0, 0, width=px(4), capstyle="round", fill=ACCENT)
+        self._knob = self.create_oval(0, 0, 0, 0, width=0, fill=FG)
+        self.bind("<Configure>", lambda e: self._draw())
+        self.bind("<Button-1>", self._press)
+        self.bind("<B1-Motion>", self._drag)
+        self.bind("<ButtonRelease-1>", self._release)
+        self.bind("<Enter>", lambda e: self._set_flag("_hover", True))
+        self.bind("<Leave>", lambda e: self._set_flag("_hover", False))
+        self.bind("<FocusIn>", lambda e: self._set_flag("_focus", True))
+        self.bind("<FocusOut>", lambda e: self._set_flag("_focus", False))
         swipe.attach(self, "horizontal", self.swipe_step)
+
+    # ── ttk.Scale's calls ──
+    def get(self, x=None, y=None):
+        """The value; with x (and y, ignored), the value at that point."""
+        return self._value if x is None else self._at(x)
+
+    def set(self, value):
+        self._value = self._clamp(float(value))
+        self._draw()
+
+    def configure(self, cnf=None, **kw):
+        if "from_" in kw:
+            self._lo = float(kw.pop("from_"))
+        if "to" in kw:
+            self._hi = float(kw.pop("to"))
+        if "length" in kw:
+            kw["width"] = kw.pop("length")
+        if kw or cnf:
+            super().configure(cnf, **kw)
+        self._value = self._clamp(self._value)
+        self._draw()
+    config = configure
+
+    def cget(self, key):
+        return {"from": self._lo, "to": self._hi}.get(key) if key in ("from", "to") else super().cget(key)
+
+    def state(self, spec):
+        for s in spec:
+            if s.lstrip("!") == "disabled":
+                self._disabled = not s.startswith("!")
+                self.configure(takefocus=0 if self._disabled else 1)
+
+    def instate(self, spec):
+        return all((s.startswith("!")) != self._disabled for s in spec if s.lstrip("!") == "disabled")
 
     def swipe_step(self, steps, factor=1.0):
         """Move by `steps` steps of 1% of the range (times factor), within it,
         calling the command as a drag does. Also for the value readout's swipes."""
-        if self.instate(["disabled"]):
+        if self._disabled:
             return
-        lo, hi = sorted((float(self.cget("from")), float(self.cget("to"))))
-        value = min(max(self.get() + steps * factor * (hi - lo) / 100.0, lo), hi)
-        if value != self.get():
-            super().set(value)          # calls the command
+        lo, hi = sorted((self._lo, self._hi))
+        self._move_to(min(max(self._value + steps * factor * (hi - lo) / 100.0, lo), hi))
 
-    def _changed(self, v):
-        if not self._quiet and self._command:
-            self._command(v)
+    # ── inside ──
+    def _clamp(self, v):
+        lo, hi = sorted((self._lo, self._hi))
+        return min(max(v, lo), hi)
 
-    def set(self, value):
-        self._quiet = True
-        try:
-            super().set(value)
-        finally:
-            self._quiet = False
+    def _ends(self):
+        r = self._r + 1
+        return r, max(r, self.winfo_width() - r)
 
-    def _jump(self, e):
-        if self.instate(["disabled"]) or "slider" in self.identify(e.x, e.y):
+    def _x(self, v):
+        x0, x1 = self._ends()
+        span = self._hi - self._lo
+        return x0 if not span else x0 + (v - self._lo) / span * (x1 - x0)
+
+    def _at(self, x):
+        x0, x1 = self._ends()
+        f = 0.0 if x1 <= x0 else min(max((x - x0) / (x1 - x0), 0.0), 1.0)
+        return self._lo + f * (self._hi - self._lo)
+
+    def _move_to(self, v):
+        v = self._clamp(v)
+        if v != self._value:
+            self._value = v
+            self._draw()
+            if self._command:
+                self._command(v)
+
+    def _set_flag(self, name, on):
+        setattr(self, name, on)
+        self._draw()
+
+    def _draw(self):
+        x0, x1 = self._ends()
+        cy, r = self.winfo_height() / 2, self._r
+        lo, hi = sorted((self._lo, self._hi))
+        start = 0.0 if lo < 0.0 < hi else self._lo       # a range around 0 fills from 0
+        x, xs = self._x(self._value), self._x(start)
+        self.coords(self._track, x0, cy, x1, cy)
+        self.coords(self._fill, min(x, xs), cy, max(x, xs), cy)
+        self.coords(self._knob, x - r, cy - r, x + r, cy + r)
+        if self._disabled:
+            fill, knob = DISABLED, MUTED
+        else:
+            fill = ACCENT
+            knob = FOCUS if self._focus else (T.ACCENT_ACTIVE if self._hover or self._grab is not None else FG)
+        # a zero-length round line still draws a dot: hide the fill at its start
+        self.itemconfigure(self._fill, fill=fill, state="hidden" if abs(x - xs) < 1 else "normal")
+        self.itemconfigure(self._knob, fill=knob)
+
+    def _press(self, e):
+        if self._disabled:
             return
-        super().set(self.get(e.x, e.y))     # calls the command
-        # Lay the handle out at its new place now, so ttk's own binding (next) finds
-        # it under the pointer and starts a drag, instead of moving another unit.
-        self.update_idletasks()
+        x = self._x(self._value)
+        if abs(e.x - x) <= self._r + px(2):
+            self._grab = e.x - x            # on the knob: drag it from where it was taken
+        else:
+            self._grab = 0.0                # on the track: jump there, then drag on
+            self._move_to(self._at(e.x))
+        self._draw()
+
+    def _drag(self, e):
+        if self._grab is not None and not self._disabled:
+            self._move_to(self._at(e.x - self._grab))
+
+    def _release(self, _e):
+        self._grab = None
+        self._draw()
 
 
 def scale(parent, lo, hi, command=None):

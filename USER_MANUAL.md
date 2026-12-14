@@ -159,7 +159,7 @@ In the queue, select rows with a click (Shift/Ctrl-click for several), or press 
 
 ### Perform
 
-Perform is for playing, as Whorld's Perform layout: the picture as large as fits (up to 768×432), the Perform Bar under it, the playlist on the left and the parameters on the right, as names and sliders only (no ranges, types or switches to change; Studio has those). Parameters kept as constants aren't listed.
+Perform is for playing, as Whorld's Perform layout: the picture as large as fits (up to 768×432), the Perform Bar under it, the playlist on the left and the parameters on the right, one line each (see *Parameters* below; Studio's **Edit** has their ranges, names and switches). Parameters kept as constants aren't listed.
 - **Playlist:** the shaders the playlist keys step through, in the Queue's order: **▶** marks the one playing and **▷** the cued one. Click a shader to cue it (**Return** then plays it), double-click to play it now. Clicking it leaves the keys working: they don't go to the list.
 - Perform and Studio show the same shader, with the same output, sending and settings: switching between them changes only the layout. The small preview runs at about 24 fps while the output window is open (10 in Studio).
 - The parameters keep the values you move them to until you load another shader; **Save settings** (in Studio) keeps them.
@@ -199,15 +199,17 @@ Open a shader with **+** (or paste one) and click **Analyze** (or press Ctrl+Ent
   - **Blackout:** the eye at the left of the Perform Bar, or **⌘B** (Windows: **Ctrl+B**) anywhere, fades to black over a second, and again brings the picture back. The eye turns red while it's faded out. It's black everywhere the audience sees the shader: the output window, fullscreen, Spout / Syphon and NDI. The preview in GLim's window keeps showing it, so you can pick and set up the next look in the dark; the red eye and *Blackout* in red in the Perform Bar remind you it's blacked out. The shader keeps running underneath, so it comes back where it would have been. GLim always starts with the picture showing.
   - For effects, preview over the test pattern, or choose **Load image…** to use your own picture.
 - **Channels.** For Shadertoy shaders, pick what each `iChannel` reads: the clip (`input`), `noise`, `audio`, `none`, or an image file. The **filter** and **wrap** menus next to it set how the channel is sampled (see *Sampler settings* below).
-- **Parameters.** For each control you can:
-  - **Untick** it to hide it. Hidden controls are compiled in as constants at their current value.
+- **Parameters.** One line each, as Whorld's: the name, the slider and the value in a box (three decimals, so the digits stay put as it moves). A slider's track fills up to the knob, from 0 when its range runs either side of 0. Drag the knob, or click the track to jump there and drag on. Parameters kept as constants aren't listed. Click **Edit** (above the list, in Studio) for two lines each, with what's needed to change them; click it again to go back. With **Edit** on you can:
+  - **Untick** it to keep it as a constant: it's compiled in at its current value.
   - **Rename** it. That's the name Resolume and MadMapper show.
   - Set the **min/max** range.
+
+  Always:
   - Set the **starting value** with the slider, switch, dropdown or color picker.
-  - Type a value: click the number to the right of a slider, type, and press Enter (Esc cancels). If the value is outside the min/max range, the range widens to fit.
+  - Type a value: click the box to the right of a slider, type, and press Enter (Esc cancels). If the value is outside the min/max range, the range widens to fit.
   - Reset a slider to the shader's own default: right-click it (on macOS also Control-click).
-  - Nudge a slider with the keyboard: click it (its handle turns amber), then press **←** / **→** to step it by 1/100 of its range (1 for whole numbers). Click anywhere else to release it. With the pointer over the preview, ← / → move the cue even while a slider is focused.
-  - **Two-finger swipes (macOS trackpad):** rest the pointer on a slider and swipe sideways to move it, or swipe up or down on its number (also while you're typing in it) or on its minimum or maximum box to change that. Hold **⌘** while swiping for the finest steps, **⌥** for fine, **⇧** for coarse. A swipe across a slider goes to the control only if it starts over it; one that starts elsewhere, or goes the other way, scrolls the list as usual, and the value doesn't keep moving after your fingers lift.
+  - Nudge a slider with the keyboard: click it (its knob turns amber), then press **←** / **→** to step it by 1/100 of its range (1 for whole numbers). Click anywhere else to release it. With the pointer over the preview, ← / → move the cue even while a slider is focused.
+  - **Two-finger swipes (macOS trackpad):** rest the pointer on a slider and swipe sideways to move it, or swipe up or down on its number (also while you're typing in it) or on its minimum or maximum box (with **Edit** on) to change that. Hold **⌘** while swiping for the finest steps, **⌥** for fine, **⇧** for coarse. A swipe across a slider goes to the control only if it starts over it; one that starts elsewhere, or goes the other way, scrolls the list as usual, and the value doesn't keep moving after your fingers lift.
 - **GPU load.** Under the preview, a bar and readout show how hard the shader works your graphics card, e.g. **29% of 60 fps** and *4.81 ms/frame · ~208 fps max · 1920×1080*.
   - It's the GPU time one frame takes, timed by the graphics card itself (so vsync, the screen and GLim's own work don't count), measured at 1920×1080 over about a second.
   - **Live** (highlighted while on) measures continuously: a new reading about every half second, so it follows slider moves and shader switches as you make them. It measures at 1920×1080 in the background (the preview itself stays small) and pauses while the preview isn't showing, e.g. on the Queue tab. It keeps the graphics card busy, so it's **off** by default: switching shaders (e.g. in a slideshow) then costs as little as possible, nothing is measured unless you press **Analyze**, and results already known (from **Analyze**, **Live**, or the queue's **Analyze**) still show. Turn it on for diagnostics or when comparing shaders. While Live is on, **Analyze** only processes changed code (Live does the measuring).
@@ -311,7 +313,7 @@ These become native FFGL parameters:
 | `point2D` | X and Y sliders |
 
 ### Shadertoy / GLSL constants
-Top-level `const float/bool/vec3` values and `#define NAME 1.5` lines become sliders, toggles or color pickers. To leave one out, untick it in the Studio tab: it's compiled in as a constant at its current value. (The command line's `--no-params` still turns this off for a whole run.)
+Top-level `const float/bool/vec3` values and `#define NAME 1.5` lines become sliders, toggles or color pickers. To leave one out, untick it in the Studio tab (with **Edit** on): it's compiled in as a constant at its current value. (The command line's `--no-params` still turns this off for a whole run.)
 - Math constants (PI, TAU, epsilons…) are skipped.
 - Constants that must stay constant (array sizes, `case` labels) are skipped.
 - If turning a constant into a slider would break compilation, GLim puts it back as a constant and tells you.

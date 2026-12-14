@@ -510,7 +510,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
                                          columns=("num", "name"), selectmode="none", takefocus=False)
         self.perform_list.heading("num", text="#", anchor="e")
         self.perform_list.heading("name", text="Playlist", anchor="w")
-        self.perform_list.column("num", width=56, minwidth=48, anchor="e", stretch=False)
+        self.perform_list.column("num", width=44, minwidth=40, anchor="e", stretch=False)
         self.perform_list.column("name", width=170, minwidth=80, anchor="w", stretch=True)
         self.perform_list.tag_configure("playing", foreground=T.FG, background=T.SELECTED)
         self.perform_list.tag_configure("cued", foreground=T.FG, background=T.ROW)
@@ -528,7 +528,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         try:
             w = self.panes.winfo_width()
             if w > 200:
-                self._sashes = {STUDIO_TAB: max(300, w - 860), PERFORM: 240}
+                self._sashes = {STUDIO_TAB: max(300, w - 860), PERFORM: 210}
                 self.panes.sash_place(0, self._sashes[self._stage_view], 0)
                 return
         except Exception:

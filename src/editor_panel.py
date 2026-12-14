@@ -161,6 +161,7 @@ class EditorPanel(ctk.CTkFrame):
         # Perform (the view): a large picture, the Perform Bar under it, narrow
         # parameters. Studio: the small picture, the bar along the bottom.
         self.perform = False
+        self.param_edit = False             # Studio's Edit switch: the parameters' two-line rows
         self.pw, self.ph = PREVIEW_W, PREVIEW_H     # the picture's size now
         self._fit_job = None
         self._bar_under = True              # Perform: the bar under the picture (else along the bottom)
@@ -243,9 +244,9 @@ class EditorPanel(ctk.CTkFrame):
         self._params_buttons = [
             ctk.CTkButton(hdr, text="Save settings", width=110, fg_color=T.ACCENT, hover_color=T.ACCENT_HOVER,
                           command=self.save),
-            ctk.CTkButton(hdr, text="Reset", width=60, command=self.reset_settings)]
-        self._params_buttons[0].pack(side="right")
-        self._params_buttons[1].pack(side="right", padx=6)
+            ctk.CTkButton(hdr, text="Reset", width=60, command=self.reset_settings),
+            ctk.CTkButton(hdr, text="Edit", width=50, command=self.toggle_param_edit)]
+        self._pack_params_buttons()
         self.params_frame = ctk.CTkScrollableFrame(right, fg_color=T.INSET)
         self.params_frame.pack(fill="both", expand=True, padx=8, pady=(4, 8))
         self._params_bg = _tk_bg(self.params_frame)
@@ -383,8 +384,7 @@ class EditorPanel(ctk.CTkFrame):
         else:
             self._preview_hdr.pack(fill="x", padx=8, pady=(8, 2), before=self.preview)
             self._studio_extras.pack(fill="x")
-            self._params_buttons[0].pack(side="right")
-            self._params_buttons[1].pack(side="right", padx=6)
+            self._pack_params_buttons()
         self.preview.pack_configure(pady=(8 if on else 0, 6))
         # No outline round Perform's picture: on macOS, Tk draws a Label's highlight
         # wrongly round a large, often-changing image (thin dark lines across it).
@@ -1753,6 +1753,31 @@ class EditorPanel(ctk.CTkFrame):
         self._store_channel(name, choice, opts)
 
     # ── Parameters ───────────────────────────────────────────────────────────
+    # One line a parameter, as Whorld's (name, slider, value box), in Perform and
+    # in Studio. Studio's Edit switch shows the two-line rows instead: the name to
+    # rename, the switch that keeps it as a constant, the type, min and max.
+
+    def _pack_params_buttons(self):
+        save, reset, edit = self._params_buttons
+        save.pack(side="right")
+        reset.pack(side="right", padx=6)
+        edit.pack(side="right")
+        self._style_edit_button()
+
+    def _style_edit_button(self):
+        on = self.param_edit
+        self._params_buttons[2].configure(fg_color=T.ACCENT if on else T.BUTTON,
+                                          hover_color=T.ACCENT_HOVER if on else T.BUTTON_HOVER)
+
+    def toggle_param_edit(self):
+        self.param_edit = not self.param_edit
+        self._style_edit_button()
+        if self.res is not None:
+            self._build_params()
+
+    def _compact(self):
+        return self.perform or not self.param_edit
+
     # Built from fast_widgets (plain Tk/ttk): the list is rebuilt on every shader
     # switch, and CustomTkinter widgets made that take up to half a second.
     def _build_params(self):
@@ -1773,7 +1798,7 @@ class EditorPanel(ctk.CTkFrame):
             return
         for i, p in enumerate(ir.params):
             self._param_row(i, p)
-        if self.perform:            # Perform: names and controls only
+        if self._compact():         # one-line rows: names and controls only
             return
         # Constants the user chose to hide: listed so they can be re-exposed.
         present = {S.param_key(p) for p in ir.params}
@@ -1801,23 +1826,42 @@ class EditorPanel(ctk.CTkFrame):
         if save:
             self._pset(S.param_key(p))["default"] = v
 
+    def _name_label(self, parent, text):
+        """A one-line row's name: a fixed width, so the sliders line up (as
+        Whorld's 96-point column); a longer name ends in … (Edit shows it whole)."""
+        wide = W.px(84 if self.perform else 104)   # Perform's column is narrower: the slider keeps room
+        box = W.frame(parent, width=wide, height=W.px(20))
+        box.pack_propagate(False)
+        f, room = W.font(), wide - W.px(4)
+        shown = text
+        if f.measure(text) > room:
+            while shown and f.measure(shown + "…") > room:
+                shown = shown[:-1]
+            shown += "…"
+        W.label(box, shown, anchor="w").pack(fill="both", expand=True)
+        return box
+
     def _param_row(self, i, p):
         key = S.param_key(p)
-        if self.perform and p.hidden:
+        compact = self._compact()
+        if compact and p.hidden:
             return                  # kept as a constant: nothing to play with
         row = W.frame(self._params_box)
-        row.pack(fill="x", pady=2)
+        row.pack(fill="x", pady=1 if compact else 2)
+        if compact:
+            self._name_label(row, p.display()).pack(side="left", anchor="n", padx=(8, 4), pady=4)
+            body = W.frame(row)
+            body.pack(side="left", fill="x", expand=True, padx=(0, 8), pady=4)
+            self._param_control(row, body, i, p, key)
+            return
         top = W.frame(row)
         top.pack(fill="x", padx=6, pady=(4, 2))
-        if self.perform:
-            W.label(top, p.display(), anchor="w").pack(side="left")
-        elif p.kind != "fft":
+        if p.kind != "fft":
             var = tk.BooleanVar(row, value=not p.hidden)
             W.check(top, var, command=lambda: self._set_expose(key, var.get())).pack(side="left", padx=(0, 4))
         entry = W.entry(top, 18)
         entry.insert(0, p.display())
-        if not self.perform:
-            entry.pack(side="left", padx=(0, 6))
+        entry.pack(side="left", padx=(0, 6))
 
         def commit_label(_e=None):
             txt = entry.get().strip()
@@ -1827,11 +1871,14 @@ class EditorPanel(ctk.CTkFrame):
         entry.bind("<Return>", commit_label)
         entry.bind("<FocusOut>", commit_label)
         kind_txt = p.kind + (" (from const)" if p.origin in ("const", "define") else "")
-        if not self.perform:
-            W.label(top, kind_txt, fg=W.KIND).pack(side="left")
+        W.label(top, kind_txt, fg=W.KIND).pack(side="left")
 
         body = W.frame(row)
         body.pack(fill="x", padx=6, pady=(0, 5))
+        self._param_control(row, body, i, p, key)
+
+    def _param_control(self, row, body, i, p, key):
+        """A parameter's control (slider, switch, menu, colour…), in body."""
         enabled = not p.hidden
         if p.kind in ("float", "int", "speed"):
             self._range_control(body, i, p, key, enabled)
@@ -1878,7 +1925,8 @@ class EditorPanel(ctk.CTkFrame):
                 line = W.frame(body)
                 line.pack(fill="x")
                 W.label(line, "XY"[axis], width=2).pack(side="left")
-                lbl = W.label(line, f"{vals[axis]:.3f}", width=7)
+                lbl = W.label(line, f"{vals[axis]:.3f}", width=7, font=W.mono(), anchor="e")
+                lbl.pack(side="right")          # first, so a narrow row keeps the number
 
                 def move(v, a=axis, l=lbl):
                     vals[a] = float(v)
@@ -1898,7 +1946,6 @@ class EditorPanel(ctk.CTkFrame):
                     self._arrow_keys(sl, move)
                 else:
                     sl.state(["disabled"])
-                lbl.pack(side="left")
         elif p.kind == "fft":
             W.label(body, "Live audio spectrum from the host (preview uses a test spectrum)",
                     fg=W.DIM).pack(side="left")
@@ -1909,17 +1956,20 @@ class EditorPanel(ctk.CTkFrame):
         line = W.frame(body)
         line.pack(fill="x")
         # Value readout; click it to type a value (Enter applies, Esc cancels).
-        readout = W.frame(line, width=W.px(60), height=W.px(24))
+        # a box, as Whorld's number box: three decimals in fixed-width digits
+        readout = W.frame(line, width=W.px(58 if self.perform else 64), height=W.px(22), bg=W.ENTRY_BG,
+                          highlightthickness=1, highlightbackground=W.BORDER)
         readout.pack(side="right", padx=(6, 0))
         readout.pack_propagate(False)
-        val_lbl = W.label(readout, fmt(p.default))
+        val_lbl = W.label(readout, fmt(p.default), bg=W.ENTRY_BG, font=W.mono(), anchor="e", padx=W.px(4))
         val_lbl.pack(fill="both", expand=True)
         val_entry = W.entry(readout, 7)
+        val_entry.configure(font=W.mono(), justify="right", highlightthickness=0)
         e_max = W.entry(line, 6)
         e_max.insert(0, f"{p.max:g}")
         e_min = W.entry(line, 6)
         e_min.insert(0, f"{p.min:g}")
-        if not self.perform:        # Perform: the slider and its value only
+        if not self._compact():     # one line: the slider and its value only
             e_max.pack(side="right")
             e_min.pack(side="left")
 
@@ -2071,9 +2121,8 @@ class EditorPanel(ctk.CTkFrame):
                 self._set_value(i, p, list(rgba))
             sl = W.scale(body, 0, 1, command=alpha)
             alpha_slider.append(sl)
-            sl.configure(length=W.px(120))
             sl.set(rgba[3])
-            sl.pack(side="left")
+            sl.pack(side="left", fill="x", expand=True)
             if enabled:
                 self._arrow_keys(sl, alpha)
             else:
