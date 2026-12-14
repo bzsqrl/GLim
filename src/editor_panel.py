@@ -2,6 +2,7 @@
 the parameter editor. Edits are written into a settings dict (the shader's
 .glim.json); changes that alter the GLSL ask the app to recompile."""
 import collections
+import copy
 import math
 import os
 import random
@@ -23,6 +24,8 @@ import theme as T
 PREVIEW_W, PREVIEW_H = 384, 216
 PERFORM_MAX_W = 768             # Perform's picture fills its space up to 768x432 (the user's choice:
                                 # a Tk image costs ~10 ms a frame of the main thread at that size)
+# right-click (a two-finger tap; Control-click on macOS)
+_RIGHT_CLICK = ["<Button-3>"] + (["<Button-2>", "<Control-Button-1>"] if sys.platform == "darwin" else [])
 PARAMS_MIN_W = 300              # Perform: what the parameters keep beside the picture
 SMALL_FPS_WITH_OUTPUT = 10      # small preview rate while the output window draws the full one
 PERFORM_FPS_WITH_OUTPUT = 24    # ... and Perform's larger one
@@ -162,6 +165,7 @@ class EditorPanel(ctk.CTkFrame):
         # parameters. Studio: the small picture, the bar along the bottom.
         self.perform = False
         self.param_edit = False             # Studio's Edit switch: the parameters' two-line rows
+        self._loaded = {}                   # each parameter's value as loaded or last saved (right-click)
         self.pw, self.ph = PREVIEW_W, PREVIEW_H     # the picture's size now
         self._fit_job = None
         self._bar_under = True              # Perform: the bar under the picture (else along the bottom)
@@ -187,7 +191,9 @@ class EditorPanel(ctk.CTkFrame):
                                 highlightthickness=1, highlightbackground=T.BORDER)
         self.preview.pack(padx=8, pady=(0, 6))
         self._left, self._right = left, right
-        self.preview.bind("<Double-Button-1>", lambda e: self._toggle_fullscreen())
+        # Double-click detaches the picture into the output window and docks it
+        # again, as Whorld's (fullscreen ignores it)
+        self.preview.bind("<Double-Button-1>", lambda e: (self.open_output_window(), "break")[1])
         # The time, and the input of an effect, in the header (Studio only)
         self.lbl_time = ctk.CTkLabel(preview_hdr, text="", width=70, anchor="e", font=T.mono(12),
                                      text_color=T.DIM)
@@ -499,6 +505,8 @@ class EditorPanel(ctk.CTkFrame):
         self.res = res
         self.settings = settings
         self.shader_path = shader_path
+        if not keep_time:                   # a shader loaded, not recompiled after a settings change
+            self._loaded = {}
         if shader_path and shader_path == self.cue_path:
             self.cue_path = self._playlist_neighbour(shader_path, 1)   # played: the cue moves on
         self._close_previewer()
@@ -716,7 +724,7 @@ class EditorPanel(ctk.CTkFrame):
     def open_output_window(self):
         """The Output button toggles the output window: the live render in its own
         window, which can be moved to another monitor and made fullscreen there
-        (double-click or Ctrl+F). A second press closes it, unless it's fullscreen
+        (Ctrl+F). Double-clicking the picture does the same, as Whorld's Detach. A second press closes it, unless it's fullscreen
         (Esc first) or plain fullscreen is showing."""
         if not (self._fs and self._fs["view"].win):
             self.enter_fullscreen(windowed=True)
@@ -1242,7 +1250,7 @@ class EditorPanel(ctk.CTkFrame):
         self._update_queue_label()
 
     def _toggle_fullscreen(self, _e=None):
-        """⛶, Ctrl+F, double-click: with the output window open, toggle its
+        """⛶, Ctrl+F: with the output window open, toggle its
         fullscreen; otherwise open / close fullscreen on GLim's monitor."""
         if self._fs and self._fs["view"].win:
             from glim import validate as V
@@ -1656,6 +1664,9 @@ class EditorPanel(ctk.CTkFrame):
             self.log("Settings are kept for this session only (code wasn't loaded from a file).")
             return
         path = S.save(self.shader_path, self.settings)
+        if self.res is not None:            # right-click now puts controls back to these
+            for i, p in enumerate(self.res.ir.params):
+                self._loaded[S.param_key(p)] = copy.deepcopy(self._live_value(i, p))
         self.log(f"✓ Settings saved to {path}" if path else "Settings cleared.")
 
     def reset_settings(self):
@@ -1843,6 +1854,7 @@ class EditorPanel(ctk.CTkFrame):
 
     def _param_row(self, i, p):
         key = S.param_key(p)
+        self._loaded.setdefault(key, copy.deepcopy(p.default))
         compact = self._compact()
         if compact and p.hidden:
             return                  # kept as a constant: nothing to play with
@@ -1944,6 +1956,14 @@ class EditorPanel(ctk.CTkFrame):
                                  bounds=lambda a=axis: (mn[a], mx[a]), part="XY"[axis])
                 if enabled:
                     self._arrow_keys(sl, move)
+
+                    def reset_axis(_e=None, a=axis, s=set_axis):
+                        loaded = self._loaded.get(key, p.default)
+                        s(float(loaded[a]))
+                        return "break"
+                    for seq in _RIGHT_CLICK:
+                        sl.bind(seq, reset_axis)
+                        lbl.bind(seq, reset_axis)
                 else:
                     sl.state(["disabled"])
         elif p.kind == "fft":
@@ -2054,12 +2074,13 @@ class EditorPanel(ctk.CTkFrame):
         self._arrow_keys(sl, move, is_int)
 
         def reset(_e=None):
-            # Back to the shader's own default; drop the saved default override.
-            set_value(p.source_default if p.source_default is not None else p.default)
-            self._pset(key).pop("default", None)
+            # Back to its value when the shader was loaded or last saved, as Whorld's
+            # (Reset above the list goes back to the shader's own defaults)
+            set_value(self._loaded.get(key, p.default))
             return "break"
-        for seq in ["<Button-3>"] + (["<Button-2>", "<Control-Button-1>"] if sys.platform == "darwin" else []):
+        for seq in _RIGHT_CLICK:
             sl.bind(seq, reset)
+            val_lbl.bind(seq, reset)
 
         def edit(_e=None):
             val_entry.delete(0, "end")

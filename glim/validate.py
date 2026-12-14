@@ -728,15 +728,16 @@ class OutputView:
     validation context, so frames go to the screen without a CPU copy.
 
     windowed=False: fullscreen on the monitor nearest `near` (GLim's), closed
-    by Esc, Ctrl+F (⌘F) or a double-click.
+    by Esc or Ctrl+F (⌘F).
     windowed=True: a normal window ("output window"), on another monitor when
-    there is one, that can be moved and resized. Double-click or Ctrl+F toggles
-    fullscreen on the monitor it's on; Esc goes back to the window; its close
-    button closes it.
+    there is one, that can be moved and resized. Ctrl+F toggles fullscreen on
+    the monitor it's on; Esc goes back to the window; a double-click or its
+    close button closes it (docks the picture, as Whorld's). Fullscreen
+    ignores double-clicks, as Whorld's.
     The playlist keys go into `keys` (EditorPanel.key_action). Create, use and close inside gpu(), on
     the main thread."""
 
-    TITLE = "GLim output  (double-click or Ctrl+F: fullscreen, ↓/↑: play, →/←: cue, Return: go)"
+    TITLE = "GLim output  (Ctrl+F: fullscreen, double-click: dock, ↓/↑: play, →/←: cue, Return: go)"
 
     def __init__(self, near=None, windowed=False, max_width=1920):
         import glfw
@@ -791,7 +792,7 @@ class OutputView:
                                glfw.KEY_LEFT: "left", glfw.KEY_ENTER: "return",
                                glfw.KEY_KP_ENTER: "return", glfw.KEY_TAB: "tab", glfw.KEY_SLASH: "slash",
                                glfw.KEY_SPACE: "space", glfw.KEY_B: "b"}
-        self._toggle = self._escape = False
+        self._toggle = self._escape = self._dock = False
         self._last_click = None
         glfw.set_key_callback(self.win, self._key)
         glfw.set_mouse_button_callback(self.win, self._mouse)
@@ -876,7 +877,7 @@ class OutputView:
         self.fullscreen = on
 
     def toggle(self):
-        """Ctrl+F / double-click / ⛶: the output window toggles fullscreen; the
+        """Ctrl+F / ⛶: the output window toggles fullscreen; the
         plain fullscreen view closes."""
         if self.windowed:
             self.set_fullscreen(not self.fullscreen)
@@ -916,7 +917,7 @@ class OutputView:
         import time
         now = time.perf_counter()
         if self._last_click is not None and now - self._last_click <= _double_click_time():
-            self._toggle = True
+            self._dock = True
             now = None                             # a third click starts a new double-click
         self._last_click = now
 
@@ -936,6 +937,10 @@ class OutputView:
         if self._escape:
             self._escape = False
             self.escape()
+        if self._dock:                             # double-click: the window closes, fullscreen ignores it
+            self._dock = False
+            if self.windowed and not self.fullscreen:
+                self.closed = True
         if self.glfw.window_should_close(self.win):
             self.closed = True
         self.fb_size = self.glfw.get_framebuffer_size(self.win)
