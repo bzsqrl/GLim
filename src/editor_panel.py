@@ -742,31 +742,36 @@ class EditorPanel(ctk.CTkFrame):
         fade = self._fade_next and not keep_time and self.res is not None
         self._fade_next = False
         seconds = crossfade_seconds() if fade else 0.0
-        old_res, old_time = self.res, self.sim_time
-        self.res = res
-        self.settings = settings
-        self.shader_path = shader_path
-        self._load_t = time.perf_counter()
-        # The title bar names the shader playing, as Whorld's names the patch
-        name = os.path.splitext(os.path.basename(shader_path))[0] if shader_path else ""
-        self.winfo_toplevel().title(f"{name} — GLim" if name else "GLim")
-        if not keep_time:                   # a shader loaded, not recompiled after a settings change
-            self._loaded = {}
-        if shader_path and shader_path == self.cue_path:
-            self.cue_path = self._playlist_neighbour(shader_path, 1)   # played: the cue moves on
-        if seconds > 0 and self.previewer:
-            self._fade_small(_Crossfade(self.previewer, old_res, old_time, seconds))
-            self.previewer = None
-        else:
-            self._close_previewer()
-        self._pending_fade = (old_res, old_time, seconds) if seconds > 0 else None
-        if not keep_time:
-            self.sim_time = 0.0
-        # Previewer first: it switches the output, which then keeps playing (on its
-        # own thread) while the slower parameter widgets are rebuilt.
-        if res.ok and res.validated:
-            self._open_previewer()
-        self._pending_fade = None
+        # The GPU held until the output has the new shader: the output thread draws
+        # with self.sim_time, so once that's reset the old shader mustn't be drawn
+        # again (it flickered to its first state, time 0, at each change)
+        from glim import validate as V
+        with V.gpu():
+            old_res, old_time = self.res, self.sim_time
+            self.res = res
+            self.settings = settings
+            self.shader_path = shader_path
+            self._load_t = time.perf_counter()
+            # The title bar names the shader playing, as Whorld's names the patch
+            name = os.path.splitext(os.path.basename(shader_path))[0] if shader_path else ""
+            self.winfo_toplevel().title(f"{name} — GLim" if name else "GLim")
+            if not keep_time:                   # a shader loaded, not recompiled after a settings change
+                self._loaded = {}
+            if shader_path and shader_path == self.cue_path:
+                self.cue_path = self._playlist_neighbour(shader_path, 1)   # played: the cue moves on
+            if seconds > 0 and self.previewer:
+                self._fade_small(_Crossfade(self.previewer, old_res, old_time, seconds))
+                self.previewer = None
+            else:
+                self._close_previewer()
+            self._pending_fade = (old_res, old_time, seconds) if seconds > 0 else None
+            if not keep_time:
+                self.sim_time = 0.0
+            # Previewer first: it switches the output, which then keeps playing (on its
+            # own thread) while the slower parameter widgets are rebuilt.
+            if res.ok and res.validated:
+                self._open_previewer()
+            self._pending_fade = None
         self._build_channels()
         self._build_params()
         if res.ir.kind in ("effect", "mixer"):
