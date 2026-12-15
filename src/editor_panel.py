@@ -34,7 +34,7 @@ SMALL_FPS_WITH_OUTPUT = 10      # small preview rate while the output window dra
 PERFORM_FPS_WITH_OUTPUT = 24    # ... and Perform's larger one
 NOTE_SECONDS = 5.0              # the Perform Bar shows a changed control (or a warning) this long
 AUTO_LENGTHS = (5, 10, 15, 30, 60, 120)     # right-click Auto: usual lengths, in seconds
-SMALL_FPS_SENDING = 30          # ... and while only Spout / Syphon / NDI is (no window), as without output
+SMALL_FPS_SENDING = 30          # ... and while only Spout / Syphon is (no window), as without output
 AUTO_SECONDS = 10.0             # slideshow: default time each queue shader shows
 BLACKOUT_FADE_S = 1.0           # Blackout fades to black and back over this, as Whorld's
 STEP_S = 1 / 60                 # Step (⌥Space while paused): one frame
@@ -136,8 +136,9 @@ class RemoteControl:
     a colour or a point. get() / set() use the parameter's own units (an index
     for a choice); set() moves the widget too, as if it had been used."""
 
-    def __init__(self, name, kind, get, set, bounds=lambda: (0.0, 1.0), options=()):
+    def __init__(self, name, kind, get, set, bounds=lambda: (0.0, 1.0), options=(), ix=None):
         self.name = name            # function: the label shown for it
+        self.ix = ix                # (parameter index, component or None): what it moves
         self.kind = kind            # range | int | toggle | trigger | choice
         self.get, self.set = get, set
         self.bounds = bounds        # function: (min, max), which the user can change
@@ -196,10 +197,9 @@ class EditorPanel(ctk.CTkFrame):
         self._photo = None
         self._input_image = None              # (w, h, rgba) for effect previews
         self._fs = None                       # fullscreen state, see "Fullscreen" below
-        # Sending to other apps, by kind: "spout" (Spout / Syphon) and "ndi". See
-        # "Spout / Syphon / NDI" below.
-        self.send_on = {"spout": False, "ndi": False}
-        self.ndi_size = "1080p"               # a key of validate.NDI_SIZES
+        # Sending to other apps, by kind: "spout" (Spout / Syphon). See
+        # "Spout / Syphon" below.
+        self.send_on = {"spout": False}
         # Set by the app: the queue's file paths, a function converting one for
         # preview, and on_select(path, res), which loads a converted queue file
         # into the Studio tab (the output then follows, see load()).
@@ -235,6 +235,9 @@ class EditorPanel(ctk.CTkFrame):
         self._bar_shown = None
         self._fps_shown = None
         self._fps_t = 0.0
+        # Live audio and modulation (audio_control.py, set by the app; Previewer.feed)
+        self.audio = None
+        self._mod_maps = {}                 # id(ir) -> the modulation targets of its parameters
         # MIDI (midi_remote.py, set by the app) and MIDI Learn on screen (midi_learn.py)
         self.midi = None
         self.learn = midi_learn.LearnView(self)
@@ -348,7 +351,7 @@ class EditorPanel(ctk.CTkFrame):
     # the playlist (click the left number for the previous shader, the right for
     # the next), Auto (the slideshow; its line fills toward the next shader;
     # right-click for a length) and its seconds, then the outputs: Spout / Syphon,
-    # NDI, the output window and fullscreen. Under the picture in Perform; along
+    # the output window and fullscreen. Under the picture in Perform; along
     # the bottom in Studio, whose picture is too narrow for it.
 
     def _build_bar(self):
@@ -396,23 +399,6 @@ class EditorPanel(ctk.CTkFrame):
             W.tip(self.send_buttons["spout"],
                   f"{out} output on or off: the picture for other apps on this computer, at 1920 × 1080 "
                   f"(View › {out} Output).")
-        # NDI and its size menu share an outline, apart from Spout / Syphon: the
-        # size is NDI's alone (Spout / Syphon always send 1920x1080).
-        ndi_group = ctk.CTkFrame(right, fg_color=T.ROW, border_width=1,
-                                 border_color=T.BORDER_STRONG, corner_radius=8)
-        ndi_group.pack(side="left")
-        self.send_buttons["ndi"] = ctk.CTkButton(
-            ndi_group, text=self._send_label("ndi"), width=44, height=24,
-            command=toggle_command(lambda: self.toggle_sending("ndi")))
-        self.send_buttons["ndi"].pack(side="left", padx=(2, 1), pady=2)
-        W.tip(self.send_buttons["ndi"], "NDI output on or off: the picture over the network, at the size "
-                                        "beside it (View › NDI Output).")
-        self.ndi_size_menu = ctk.CTkOptionMenu(ndi_group, values=list(V.NDI_SIZES), width=74, height=24,
-                                               fg_color=T.ROW, button_color=T.ROW,
-                                               command=self._ndi_size_choice)
-        self.ndi_size_menu.set(self.ndi_size)
-        self.ndi_size_menu.pack(side="left", padx=(0, 2), pady=2)
-        W.tip(self.ndi_size_menu, "NDI's frame size (View › NDI Size).")
         # ⧉ (a window over a window): the output window; ⛶: fullscreen.
         self.btn_output = ctk.CTkButton(right, text="⧉", **small, command=toggle_command(self.open_output_window))
         self.btn_output.pack(side="left", padx=(6, 0))
@@ -645,7 +631,7 @@ class EditorPanel(ctk.CTkFrame):
     # ── Info Overlay ─────────────────────────────────────────────────────────
     # As Whorld's (? or View > Show Info Overlay): what the Perform Bar says, over
     # the picture's bottom-left corner, on the window's picture and the output
-    # window, never in Syphon, Spout or NDI (info_overlay.py). Lines: the last
+    # window, never in Syphon or Spout (info_overlay.py). Lines: the last
     # control changed and its value (kept until another change; the shader's
     # name before any), the place in the queue, the shader and when Auto Advance
     # moves on, the cue, the frame rate (amber while frames are late), and the
@@ -697,8 +683,15 @@ class EditorPanel(ctk.CTkFrame):
             tags.append("PAUSED")
         if self.send_on.get("spout"):
             tags.append((V.SENDER_KIND or "Spout").upper())
-        if self.send_on.get("ndi"):
-            tags.append(f"NDI {self.ndi_size}")
+        if self.audio and self.audio.device:      # live audio, and modulation while it moves things
+            tags.append("AUDIO" if self.audio.running else "AUDIO OFF")
+        if self.audio and (self.audio.running or self.audio.link_on) and self.audio.on and self.audio.rows:
+            tags.append("MOD")
+        if self.audio and (self.audio.device or self.audio.link_on):
+            beat = self.audio.beat()
+            if beat and beat.get("locked") and beat.get("bar_beat"):
+                bar, b = beat["bar_beat"]
+                tags.append(f"{beat['tempo']:.0f} BPM {bar}.{b}" + (" LINK" if beat.get("source") == "link" else ""))
         if tags:
             lines.append((" · ".join(tags), False))
         return tuple(lines)
@@ -789,6 +782,7 @@ class EditorPanel(ctk.CTkFrame):
             from glim import validate as V
             with V.gpu():
                 self.previewer = V.Previewer(self.res.ir, self.res.ffgl_glsl, self.pw, self.ph)
+                self.previewer.feed = self._feed_for(self.previewer)
                 if self._input_image:
                     w, h, px = self._input_image
                     self.previewer.set_input_image(w, h, px, 0)
@@ -828,6 +822,28 @@ class EditorPanel(ctk.CTkFrame):
         except Exception as e:
             self.log(f"Output stopped: {e}")
             self._stop_output(failed=True)
+
+    def _feed_for(self, pv):
+        return lambda: self._audio_feed(pv)
+
+    def _audio_feed(self, pv):
+        """Any thread: the latest audio for pv (Previewer.feed), with the
+        modulation offsets turned into its parameters' units; None without audio."""
+        latest = self.audio.engine.latest if self.audio else None
+        if not latest:
+            return None
+        targets = self._mod_maps.get(id(pv.ir)) or []
+        mod = {}
+        for n, share in latest["offsets"].items():
+            t = targets[n - 1] if 1 <= n <= len(targets) else None
+            if not t:
+                continue
+            (i, comp), bounds, is_int = t
+            lo, hi = bounds()
+            mod.setdefault(i, {})[comp] = (share * (hi - lo), min(lo, hi), max(lo, hi), is_int)
+        live = latest.get("input", True)       # Link alone: no sound, so the test spectrum stays
+        return {"serial": latest["serial"], "spectrum": latest["spectrum"] if live else None,
+                "wave": latest["wave"], "mod": mod}
 
     def _close_previewer(self):
         if self.previewer:
@@ -894,7 +910,7 @@ class EditorPanel(ctk.CTkFrame):
     # ── Blackout ─────────────────────────────────────────────────────────────
     # ⌘B (Ctrl+B), the eye and OSC /glim/blackout fade what the audience sees to
     # black over BLACKOUT_FADE_S, and again back: the output window, fullscreen,
-    # Spout / Syphon and NDI, as Whorld's blackout does. The preview in GLim's
+    # Spout / Syphon, as Whorld's blackout does. The preview in GLim's
     # window keeps showing the shader (the user's choice, 2026-12-14), so the
     # next look can be set up in the dark; the red eye and the Perform Bar say
     # it's blacked out. The shader runs on underneath. GLim always starts with
@@ -940,7 +956,7 @@ class EditorPanel(ctk.CTkFrame):
 
     # ── Fullscreen ───────────────────────────────────────────────────────────
     # self._fs = {"view", "pv", "res", "path", "senders"} while fullscreen or the
-    # output window is open, or Spout / Syphon / NDI is sending (then "view" may be
+    # output window is open, or Spout / Syphon is sending (then "view" may be
     # a windowless validate.HeadlessView). It always shows the shader loaded in this
     # tab (see _sync_output); the playlist keys work in it as over the preview (key_action).
 
@@ -949,6 +965,7 @@ class EditorPanel(ctk.CTkFrame):
         sizes = [self._send_size(k) for k, on in self.send_on.items() if on]
         size = _largest(sizes) if sizes else (view.render_size() or (960, 540))
         pv = V.Previewer(res.ir, res.ffgl_glsl, *size)
+        pv.feed = self._feed_for(pv)
         if self._input_image:
             w, h, px = self._input_image
             pv.set_input_image(w, h, px, 0)
@@ -1027,7 +1044,7 @@ class EditorPanel(ctk.CTkFrame):
 
     def _start_output(self, view):
         """Start the output thread, drawing into view: a window, or a HeadlessView
-        when only Spout / Syphon / NDI is sending. False if it couldn't start."""
+        when only Spout / Syphon is sending. False if it couldn't start."""
         from glim import validate as V
         pv = None
         try:
@@ -1094,11 +1111,11 @@ class EditorPanel(ctk.CTkFrame):
             with V.window_lock():
                 self._fs["view"].escape()
 
-    # ── Spout / Syphon / NDI ─────────────────────────────────────────────────
-    # All off at start; each has its own button. On, the output thread also sends
-    # its frames to other apps: "spout" (validate.FrameSender: Spout on Windows,
-    # Syphon on macOS, at validate.SEND_SIZE, every frame) and "ndi"
-    # (validate.NdiSender, at the size chosen beside it, 30 fps). It renders at the
+    # ── Spout / Syphon ───────────────────────────────────────────────────────
+    # Off at start, with its own button. On, the output thread also sends its
+    # frames to other apps: "spout" (validate.FrameSender: Spout on Windows,
+    # Syphon on macOS, at validate.SEND_SIZE, every frame); senders are kept by
+    # kind, so another kind could join. It renders at the
     # largest size they need, with or without the output window (which then shows
     # those frames, scaled); without one it renders into a validate.HeadlessView,
     # at the fastest sender's rate. Turned on before a shader is loaded, sending
@@ -1106,11 +1123,11 @@ class EditorPanel(ctk.CTkFrame):
 
     def _send_label(self, kind):
         from glim import validate as V
-        return V.SENDER_KIND if kind == "spout" else "NDI"
+        return V.SENDER_KIND
 
     def _send_size(self, kind):
         from glim import validate as V
-        return V.SEND_SIZE if kind == "spout" else V.NDI_SIZES[self.ndi_size]
+        return V.SEND_SIZE
 
     def toggle_sending(self, kind="spout"):
         from glim import validate as V
@@ -1161,10 +1178,7 @@ class EditorPanel(ctk.CTkFrame):
         from glim import validate as V
         try:
             with V.gpu():
-                if kind == "spout":
-                    sender = V.FrameSender()
-                else:
-                    sender = V.NdiSender(V.NDI_SIZES[self.ndi_size])
+                sender = V.FrameSender()
                 self._fs["senders"][kind] = sender
         except Exception as e:
             self.log(f"{self._send_label(kind)} unavailable: {e}")
@@ -1172,13 +1186,6 @@ class EditorPanel(ctk.CTkFrame):
             return
         w, h = sender.size
         self.log(f'{self._send_label(kind)}: sending "{V.SENDER_NAME}" at {w}x{h}, {sender.fps} fps.')
-
-    def _ndi_size_choice(self, choice):
-        """The NDI size menu: a running NDI sender restarts at the new size."""
-        self.ndi_size = choice
-        if self._fs and "ndi" in self._fs["senders"]:
-            self._close_sender("ndi")
-            self._open_sender("ndi")
 
     # ── Queue playlist ───────────────────────────────────────────────────────
     # The shaders ← / → used to step through, now Whorld's playlist keys (the
@@ -1339,6 +1346,12 @@ class EditorPanel(ctk.CTkFrame):
             self.toggle_blackout()
         elif kind == "restart":
             self.restart()
+        elif kind == "mod_on" and self.audio:
+            self.audio.set_on(not self.audio.on)
+        elif kind == "reset_one" and self.audio:
+            self.audio.reset_to_one()
+        elif kind == "nudge" and self.audio:
+            self.audio.nudge(arg)
         elif kind == "detach":
             self.open_output_window()
         elif kind == "auto":
@@ -1524,7 +1537,7 @@ class EditorPanel(ctk.CTkFrame):
             shader = "(pasted code)" if self.res else ""
         return {"playing": self.playing, "auto": self.auto, "auto_seconds": self.auto_seconds,
                 "output": self._output_btn_open, "fullscreen": self._fullscreen_btn_on,
-                "spout": self.send_on["spout"], "ndi": self.send_on["ndi"], "ndi_size": self.ndi_size,
+                "spout": self.send_on["spout"],
                 "blackout": self.blacked_out,
                 "sender": V.SENDER_KIND or "", "shader": shader,
                 "queue": self._queue_text, "time": self.sim_time, "cue": self._cue_text()}
@@ -1574,14 +1587,9 @@ class EditorPanel(ctk.CTkFrame):
         self._update_output_button()
 
     def set_sending(self, kind, on):
-        """Spout / Syphon ("spout") or NDI on / off."""
+        """Spout / Syphon ("spout") on / off."""
         if kind in self.send_buttons and bool(on) != self.send_on[kind]:
             self.toggle_sending(kind)
-
-    def set_ndi_size(self, size):
-        if size != self.ndi_size:
-            self.ndi_size_menu.set(size)
-            self._ndi_size_choice(size)
 
     # ── Slideshow ────────────────────────────────────────────────────────────
     # Auto: every auto_seconds of playing time, step to the next shader in the
@@ -1650,7 +1658,7 @@ class EditorPanel(ctk.CTkFrame):
 
     def exit_fullscreen(self):
         """Close fullscreen / the output window. (It always shows the shader loaded
-        here, so nothing needs reloading.) While Spout / Syphon / NDI is sending,
+        here, so nothing needs reloading.) While Spout / Syphon is sending,
         the output carries on without a window."""
         if not (self._fs and self._fs["view"].win):
             return
@@ -1669,7 +1677,7 @@ class EditorPanel(ctk.CTkFrame):
 
     def _stop_output(self, failed=False):
         """Stop the output thread: close the window, and stop sending. failed: it
-        can't go on, so Spout / Syphon / NDI turn off too (else they stay on, and
+        can't go on, so Spout / Syphon turn off too (else they stay on, and
         send again when the next shader loads)."""
         if failed:
             for kind in self.send_on:
@@ -1920,8 +1928,8 @@ class EditorPanel(ctk.CTkFrame):
             V.let_waiters_in()              # the UI may be waiting to switch shaders etc.
             # No vsync wait (minimised / hidden window, no window while only sending, or
             # a macOS display where the swap doesn't block): pace to the monitor's
-            # refresh rate instead (no window: the fastest sender's rate, e.g. 30 fps
-            # for NDI alone), and leave
+            # refresh rate instead (no window: the fastest sender's
+            # rate), and leave
             # the UI thread time (Python runs one thread at a time). A frame that took
             # over half a refresh already waited for vsync, so it doesn't sleep (sleep
             # overshoots, and would miss the next refresh). Sleeping toward a running
@@ -2211,6 +2219,11 @@ class EditorPanel(ctk.CTkFrame):
         self._params_box = box = W.frame(self.params_frame, bg=self._params_bg)
         self._remote = []
         self._fill_params(box)
+        # Audio modulation's targets, by position: (index, component), bounds, int
+        mod_map = [(c.ix, c.bounds, c.kind == "int") if c.ix and c.kind in ("range", "int") else None
+                   for c in self._remote]
+        self._mod_maps = {k: v for k, v in list(self._mod_maps.items())[-3:]}
+        self._mod_maps[id(self.res.ir)] = mod_map
         box.pack(fill="x")
         for w in old:
             w.destroy()
@@ -2371,7 +2384,7 @@ class EditorPanel(ctk.CTkFrame):
                     s.set(v)
                     m(v, a)
                 self._add_remote(enabled, p, "range", lambda a=axis: vals[a], set_axis,
-                                 bounds=lambda a=axis: (mn[a], mx[a]), part="XY"[axis])
+                                 bounds=lambda a=axis: (mn[a], mx[a]), part="XY"[axis], ix=(i, axis))
                 if enabled:
                     self._arrow_keys(sl, move)
 
@@ -2485,7 +2498,8 @@ class EditorPanel(ctk.CTkFrame):
         swipe_limit(e_max, False)
 
         self._add_remote(enabled, p, "int" if is_int else "range", lambda: self._live_value(i, p),
-                         lambda v: set_value(min(max(v, p.min), p.max)), bounds=lambda: (p.min, p.max))
+                         lambda v: set_value(min(max(v, p.min), p.max)), bounds=lambda: (p.min, p.max),
+                         ix=(i, None))
         if not enabled:
             sl.state(["disabled"])
             return
@@ -2551,7 +2565,7 @@ class EditorPanel(ctk.CTkFrame):
             self._set_value(i, p, list(rgba))
         for c in range(4 if p.glsl_type == "vec4" else 3):
             self._add_remote(enabled, p, "range", lambda c=c: rgba[c], lambda v, c=c: set_channel(v, c),
-                             part="RGBA"[c])
+                             part="RGBA"[c], ix=(i, c))
         if p.glsl_type == "vec4":
             W.label(body, "alpha").pack(side="left", padx=(8, 2))
 
@@ -2570,12 +2584,12 @@ class EditorPanel(ctk.CTkFrame):
     def _live_value(self, i, p):
         return self.previewer.values.get(i, p.default) if self.previewer else p.default
 
-    def _add_remote(self, enabled, p, kind, get, set, bounds=lambda: (0.0, 1.0), options=(), part=""):
+    def _add_remote(self, enabled, p, kind, get, set, bounds=lambda: (0.0, 1.0), options=(), part="", ix=None):
         """Offer one value of a parameter for remote control (not one kept as a
         constant, whose widgets are disabled). part: the channel of a colour or point."""
         if enabled:
             name = (lambda: f"{p.display()} {part}") if part else p.display
-            self._remote.append(RemoteControl(name, kind, get, set, bounds, options))
+            self._remote.append(RemoteControl(name, kind, get, set, bounds, options, ix))
 
     def _arrow_keys(self, sl, command, is_int=False):
         """Click a slider to focus it (its handle turns amber); Left/Right then

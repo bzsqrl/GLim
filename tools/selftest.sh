@@ -8,7 +8,7 @@
 # Apple silicon goes through Rosetta).
 #
 # It converts and builds one of GLim's own shaders (needs CMake and the Xcode
-# tools, as for users), then starts Syphon, NDI and OSC and fetches GitHub's
+# tools, as for users), then starts Syphon and OSC and fetches GitHub's
 # releases list (the update check's HTTPS, with the bundled certificates).
 set -eu
 repo=$(cd "$(dirname "$0")/.." && pwd)
@@ -44,7 +44,7 @@ if grep -q "updates: HTTP Error 403: rate limit exceeded" "$log" 2>/dev/null; th
 else
 	updates="updates: ok"
 fi
-for want in "ok=True validated=True" "built " "sender Syphon: ok" "sender NDI: ok" "osc: ok" "midi: ok" "$updates"; do
+for want in "ok=True validated=True" "built " "sender Syphon: ok" "osc: ok" "midi: ok" "audio: ok" "link: ok" "$updates"; do
 	grep -q "$want" "$log" 2>/dev/null ||
 		{ echo "Self-test failed (no \"$want\"):" >&2; cat "$log" >&2; exit 1; }
 done

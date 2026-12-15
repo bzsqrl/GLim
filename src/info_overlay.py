@@ -1,7 +1,7 @@
 """The Info Overlay (View > Show Info Overlay, ?), as Whorld's: what the Perform
 Bar says, on a translucent plate over the picture's bottom-left corner, sized to
 the picture so it reads from a distance on a projector. On the window's picture
-and the output window (validate.PictureOverlay), never in Syphon, Spout or NDI,
+and the output window (validate.PictureOverlay), never in Syphon or Spout,
 which send the frame itself. Off at launch, and turned off on entering full
 screen, so it never shows full screen by accident (turned on there, it stays).
 

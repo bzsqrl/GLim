@@ -10,9 +10,9 @@ GLim comes with 18 shaders you can use however you like. Shaders written by othe
 - **Playlists:** drop a folder of shaders on the **Queue** tab, then play through them with **↓** / **↑** (cue the next with **→** and play it with **Return**, as in Whorld), or click **▶** in the Perform Bar (**Auto Advance**) to play them as a slideshow that changes every few seconds and loops.
 - **Fullscreen and output window:** show the shader fullscreen, or in its own window on a second monitor or a projector, while GLim stays free to use.
 - **Spout / Syphon:** send it to Resolume, MadMapper, OBS, TouchDesigner and other apps on the same computer, at 1920×1080 and about 60 fps, GPU to GPU (Spout on Windows, Syphon on macOS).
-- **NDI®:** send it over the network to other computers, at 1080p or 720p and 30 fps.
 - **TouchOSC remote control:** run playback, the playlist, the slideshow, the outputs and the shader's parameters from a phone or tablet. Layouts for both are included.
 - **MIDI Learn:** map the knobs and pads of a MIDI controller to the shader's parameters, the Perform Bar and the queue, as in Whorld.
+- **Live audio:** shaders that listen (Shadertoy's audio channel, ISF's audio and FFT inputs) hear a microphone, any audio input or (macOS 14.2 and later) the sound an app plays, and **audio modulation** moves any shader's parameters with the music, or changes shader on a beat, as in Whorld. **Ableton Link** keeps that beat in time with Ableton Live and other Link apps.
 - **Live parameters:** every parameter gets a slider, switch or menu that changes the shader as it plays; your settings are saved with the shader.
 
 All of these keep running as you switch shaders, so a queue of shaders can drive a whole show.
@@ -32,8 +32,8 @@ All of these keep running as you switch shaders, so a queue of shaders can drive
 | `touchosc` | TouchOSC layouts for remote control (see *Remote control* below) |
 | `original-shaders` | 18 ISF shaders made for GLim, to try it with. GLim also copies them into Documents › GLim › Shaders the first time it starts. They're public domain (CC0): use them however you like. Fourteen are psychedelic patterns that evolve over time, each with sliders to play with; three of them use feedback buffers and build up over a few seconds (`feedbackSwirl`, `reactionBloom`, `inkMarble`). The other four are building blocks to layer into your own looks (see *Building blocks* below). |
 | `USER_MANUAL.html` | This manual |
-| `LICENSE.txt` | GLim's license (MIT) |
-| `THIRD_PARTY_NOTICES.txt` | The terms for the NDI software inside GLim, and the licenses of the other software by others inside it |
+| `LICENSE.txt` | GLim's license (GNU GPL, version 3 or later) |
+| `THIRD_PARTY_NOTICES.txt` | The licenses of the software by others inside GLim |
 
 ## System requirements
 
@@ -56,9 +56,9 @@ All of these keep running as you switch shaders, so a queue of shaders can drive
    - Don't put it in `Program Files`: GLim saves each shader's settings next to the shader, including the shaders that come with it.
 2. Double-click **GLim.exe**. It isn't code-signed yet, so Windows may say *Windows protected your PC*: click **More info**, then **Run anyway**. Windows asks only once. Some antivirus apps also scan it the first time, which can take a while.
 3. GLim takes a few seconds to start (it unpacks itself each time).
-4. Windows Firewall asks whether GLim may use the network. Allow it on **private networks**: remote control and NDI need it. Everything else works without it.
+4. Windows Firewall asks whether GLim may use the network. Allow it on **private networks**: remote control needs it. Everything else works without it.
 
-**To build FFGL plugins** (optional: the preview, Export ISF, Spout, NDI and remote control work without it):
+**To build FFGL plugins** (optional: the preview, Export ISF, Spout and remote control work without it):
 
 1. Download the free **Build Tools for Visual Studio** from [visualstudio.microsoft.com/visual-cpp-build-tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) and run it. If you already have Visual Studio 2022 or later, open the Visual Studio Installer and modify your installation instead.
 2. Tick the **Desktop development with C++** workload and click **Install**. Its default parts are all GLim needs (they include CMake). The download is several GB.
@@ -70,10 +70,10 @@ Without them, **Build FFGL** says what's missing and where to get it.
 
 1. Double-click the zip to unpack it, and drag **GLim.app** to your **Applications** folder (or wherever you like).
 2. Double-click GLim.app. GLim is signed and notarized by Apple, so the first time macOS only asks whether you want to open an app downloaded from the Internet: click **Open**.
-3. When GLim first uses the network (remote control or NDI), macOS asks whether it may find devices on your local network: click **Allow**.
+3. When GLim first uses the network (remote control), macOS asks whether it may find devices on your local network: click **Allow**.
 4. When you first build a plugin, macOS may ask once for access to your Documents folder (GLim looks there for Resolume's *Extra Effects* folder): click **Allow**.
 
-**To build FFGL plugins** (optional: the preview, Export ISF, Syphon, NDI and remote control work without it):
+**To build FFGL plugins** (optional: the preview, Export ISF, Syphon and remote control work without it):
 
 1. Install the **Xcode Command Line Tools**: open Terminal, type `xcode-select --install`, press Return, and click **Install**. The full Xcode app isn't needed (if you have it, this step is already done).
 2. Install **CMake**: download the macOS `.dmg` from [cmake.org/download](https://cmake.org/download/) and drag **CMake.app** to Applications. If you use Homebrew, `brew install cmake` works too.
@@ -175,11 +175,11 @@ The row of live controls under the picture (in Studio, along the bottom, where t
 - **The shader playing**, dimmed (in red, after *Blackout ·*, while blacked out); for five seconds after you change a control (a slider, OSC or TouchOSC), that control and its value instead; and warnings and errors, in amber or red.
 - **The place in the playlist** (e.g. *5 / 18*): click the left number for the previous shader, the right one for the next. **▷ 7** shows the cue.
 - **▶ Auto Advance**, the slideshow (**■** while on, as in Whorld), and its time in seconds: the line under it fills toward the next shader. Right-click it for a usual length (5 seconds to 2 minutes).
-- At the right end, the outputs: **Syphon** (Windows: **Spout**), **NDI** and its size, **⧉** the output window and **⛶** fullscreen.
+- At the right end, the outputs: **Syphon** (Windows: **Spout**), **⧉** the output window and **⛶** fullscreen.
 
 Rest the pointer on any of them for a moment to see what it does and its menu item and key, as in Whorld (**View › Show Tips on Hover** turns the tips off and on).
 
-**The Info Overlay** (**?**, or **View › Show Info Overlay**), as in Whorld, writes what's going on over the picture's bottom-left corner, large enough to read from across a room: the control you changed last and its value (the shader's name until you change one), the place in the queue with the shader and, with Auto Advance on, the time to the next one, the cue, the frame rate (amber while frames come late), its size and the GPU load if measured, and what's on (Blackout, Pause, Syphon or Spout, NDI). Use it to learn the keys or to check a show before it starts. It shows on GLim's picture and in the output window, never in Syphon, Spout or NDI. It's off when GLim starts, and going full screen turns it off so the audience doesn't see it by accident; press **?** there to show it anyway. In a text box, **?** types a question mark.
+**The Info Overlay** (**?**, or **View › Show Info Overlay**), as in Whorld, writes what's going on over the picture's bottom-left corner, large enough to read from across a room: the control you changed last and its value (the shader's name until you change one), the place in the queue with the shader and, with Auto Advance on, the time to the next one, the cue, the frame rate (amber while frames come late), its size and the GPU load if measured, and what's on (Blackout, Pause, Syphon or Spout, audio). Use it to learn the keys or to check a show before it starts. It shows on GLim's picture and in the output window, never in Syphon or Spout. It's off when GLim starts, and going full screen turns it off so the audience doesn't see it by accident; press **?** there to show it anyway. In a text box, **?** types a question mark.
 
 ### Menus
 
@@ -187,7 +187,8 @@ GLim's menus follow Whorld's, with the same names and keys (Windows: **Ctrl** fo
 - **File:** **Open Shader…** (**⌘O**, the **+** in Studio), **Save Settings** (**⌘S**, the parameters' values beside the shader), **Save Code As…** (**⇧⌘S**), **Add Shaders to Queue…** and **Add Folder to Queue…**, **Build FFGL Plugin** and **Export ISF…** (the shader in Studio), and **Show Shaders Folder** / **Show Exports Folder**. On Windows also **Settings…** (**Ctrl+,**) and **Exit**.
 - **Edit:** Undo, Redo, Cut, Copy, Paste, Delete and Select All, for the text field or code box you're typing in.
 - **Shader** (Whorld's Image menu): **Pause** (**⇧Space**), **Step** (**⌥Space**; Windows **Ctrl+Space**), **Restart** (**⇧Delete**, not while you type; or **Delete** with the pointer over the picture or in the output window, as Whorld's Clear), **Next Shader** / **Previous Shader** (**⌘↓** / **⌘↑**), **Random Shader** (**⌘/**), **Auto Advance** (**⇧⌘P**, the slideshow), **Blackout** (**⌘B**), the **Cue** menu (Go, Cue Next / Previous, ten at a time, First, Last and Random, with their keys in the names), and **Analyze** (**⌘Return**). A check mark shows what's on.
-- **View:** **Enter Full Screen** (**⌘F**), **Enter Full Screen on Other Display** (**⇧⌘F**; while full screen, on to the next display; only with more than one), **Detach** (**⌘D**: the output window, as double-clicking the picture; again to dock it), **Show Perform Bar** (**⌥⌘B**; remembered for next time), **Show Tips on Hover** (**⌥⌘I**; Windows **Ctrl+Alt+I**; remembered), **Show Info Overlay** (**?**, see below), **MIDI Learn** (**⌥⌘L**; Windows **Ctrl+Alt+L**; see *MIDI* below), and the outputs: **Syphon Output** (Windows: **Spout Output**), **NDI Output** and **NDI Size**. Syphon has no key: Whorld's ⇧⌘Y is also macOS's Make New Sticky Note, which GLim can't keep from running.
+- **View:** **Enter Full Screen** (**⌘F**), **Enter Full Screen on Other Display** (**⇧⌘F**; while full screen, on to the next display; only with more than one), **Detach** (**⌘D**: the output window, as double-clicking the picture; again to dock it), **Show Perform Bar** (**⌥⌘B**; remembered for next time), **Show Tips on Hover** (**⌥⌘I**; Windows **Ctrl+Alt+I**; remembered), **Show Info Overlay** (**?**, see below), **MIDI Learn** (**⌥⌘L**; Windows **Ctrl+Alt+L**; see *MIDI* below), **Modulation** (**⌥⌘7**; Windows **Ctrl+Alt+7**; see *Live audio* below), and the outputs: **Syphon Output** (Windows: **Spout Output**). Syphon has no key: Whorld's ⇧⌘Y is also macOS's Make New Sticky Note, which GLim can't keep from running.
+- **Audio** (as Whorld's): **Audio Modulation** (**⌘'**: every modulation row on or off), **Reset to 1.1 When Turned On**, **Reset to 1.1** (**⌘\\**), **Beat Back** / **Beat Forward** (**⌘[** / **⌘]**), **Bar Back** / **Bar Forward** (**⇧⌘[** / **⇧⌘]**), **Half Beat Back** / **Half Beat Forward** (**⌥⌘[** / **⌥⌘]**), **Ableton Link**, and **Audio Settings…**. See *Live audio* below.
 - **Window:** Perform, Studio and Queue (**⌃⌘1** / **2** / **3**).
 - **Help:** GLim Help (the manual online; Windows **F1**), Report a Bug…, Request a Feature…; on Windows also Check for Updates… (on macOS it's in the GLim menu).
 
@@ -211,7 +212,6 @@ Open a shader with **+** (or paste one) and click **Analyze** (or press Ctrl+Ent
   - **Sending to other apps (at the right of the Perform Bar):** each button is off when GLim starts; click it to turn it on (highlighted) or off. They work together, and on their own: they keep sending when you switch shaders (← / →, the slideshow) or go to the Queue tab, with or without the output window. While one is on, the output window shows the same frames, scaled to fit. Turned on before a shader is loaded, sending starts with the first one.
     - **Spout** (Windows) or **Syphon** (macOS) sends the shader loaded in the Studio tab to other apps on the same computer (Resolume, MadMapper, OBS, TouchDesigner, …) as a source named **GLim**, at 1920×1080, about 60 fps, GPU to GPU.
     - **Remote control:** the controls here and the shader's parameters can also be worked from TouchOSC on a phone, tablet or computer (see *Remote control* below).
-    - **NDI®** sends it over the network, to apps on this computer or others on the same network, as the source **COMPUTERNAME (GLim)**, at 30 fps. The menu beside it picks **1080p** (1920×1080) or **720p** (1280×720); changing it while sending switches straight away. NDI uses some CPU to compress the frames, more at 1080p. The first time, Windows Firewall asks whether GLim may use the network (allow it, or other computers won't see the source), and macOS asks for Local Network access. Receive it in Resolume (Sources → NDI), OBS (with the DistroAV plugin), or NDI Studio Monitor (part of the free NDI Tools).
   - Both render at the window's resolution (up to 1920 wide, scaled up beyond that). The output draws on its own thread, so it keeps playing smoothly while GLim is busy (e.g. rebuilding the parameter list after a shader switch). While it's open, the small preview keeps running at a lower frame rate (about 10 fps; 24 in Perform) and follows shader switches; on Windows, GLim's own window pauses while you drag the output window.
   - **Queue playlist:** the playlist place in the Perform Bar (click its left number for the previous shader, its right one for the next) and the playlist keys below load the previous / next shader in the **Queue** (or in the selected rows, if several were selected when you switched to Studio). Each starts from the beginning with its saved settings, shaders that don't compile are skipped, and the list wraps around. The place shows the position in the queue (e.g. "3 / 12"; "–" when the loaded shader isn't in it) and the cue, if there is one ("▷ 7"). On the Queue tab, **▶** marks the shader playing and **▷** the cued one.
   - **Playlist keys**, the same as Whorld's. The plain keys work with the pointer over the preview, and always in the output window and fullscreen:
@@ -223,7 +223,7 @@ Open a shader with **+** (or paste one) and click **Analyze** (or press Ctrl+Ent
   - **Slideshow:** **▶** (**Auto Advance**, in the Perform Bar) steps to the next queue shader every few seconds; type the time in the box beside it (seconds, minimum 1, Enter to apply; default 10), or right-click ▶ for a usual length. After the last shader it loops back to the first. The button is highlighted and shows **■** while on, and the line under it fills toward the next shader. With a crossfade set (**Settings → General → Crossfade**: Off, 0.5, 1, 2 or 4 seconds; 1 second at first), each change mixes from the shader playing into the next, both moving, in the picture and in the outputs; the same goes for every playlist change (Next and Previous, Go, Random, a click in the Playlist, OSC), while opening a file or Analyze changes at once. Pausing the preview (⏸) holds the countdown; playing a shader yourself restarts it. It keeps running in fullscreen and with the output window open, so it works as an unattended playlist on a second monitor. Press **■** again to stop.
   - Fullscreen and the output window always show the shader loaded in the Studio tab, so loading another shader (from the queue, **+**, or a drop) switches them too, and recompiling after a settings change updates them live. If the loaded shader doesn't compile, they keep showing the last one that did.
   - Play/pause with ⏸; restart time and feedback buffers with ⟲ (both in the Perform Bar). As in Whorld, **⇧Space** pauses and plays anywhere (in a text field it types a space), and plain **Space** does with the pointer over the preview, in the output window or fullscreen. While paused, **⌥Space** (Windows: **Ctrl+Space**) steps one frame, and repeats while you hold it.
-  - **Blackout:** the eye at the left of the Perform Bar, or **⌘B** (Windows: **Ctrl+B**) anywhere, fades to black over a second, and again brings the picture back. The eye turns red while it's faded out. It's black everywhere the audience sees the shader: the output window, fullscreen, Spout / Syphon and NDI. The preview in GLim's window keeps showing it, so you can pick and set up the next look in the dark; the red eye and *Blackout* in red in the Perform Bar remind you it's blacked out. The shader keeps running underneath, so it comes back where it would have been. GLim always starts with the picture showing.
+  - **Blackout:** the eye at the left of the Perform Bar, or **⌘B** (Windows: **Ctrl+B**) anywhere, fades to black over a second, and again brings the picture back. The eye turns red while it's faded out. It's black everywhere the audience sees the shader: the output window, fullscreen and Spout / Syphon. The preview in GLim's window keeps showing it, so you can pick and set up the next look in the dark; the red eye and *Blackout* in red in the Perform Bar remind you it's blacked out. The shader keeps running underneath, so it comes back where it would have been. GLim always starts with the picture showing.
   - For effects, preview over the test pattern, or choose **Load image…** to use your own picture.
 - **Channels.** For Shadertoy shaders, pick what each `iChannel` reads: the clip (`input`), `noise`, `audio`, `none`, or an image file. The **filter** and **wrap** menus next to it set how the channel is sampled (see *Sampler settings* below).
 - **Parameters.** One line each, as Whorld's: the name, the slider and the value in a box (three decimals, so the digits stay put as it moves). A slider's track fills up to the knob, from 0 when its range runs either side of 0. Drag the knob, or click the track to jump there and drag on. Parameters kept as constants aren't listed. Click **Edit** (above the list, in Studio) for two lines each, with what's needed to change them; click it again to go back. With **Edit** on you can:
@@ -385,7 +385,7 @@ GLim's Studio tab can be controlled from a phone, a tablet or another computer o
 
 **Settings → Input** (macOS: **GLim → Settings…**, ⌘,; on both, **Settings** at the right of the Log heading) has the **OSC remote control** switch and the two ports: **receive**, where GLim listens, and **send**, where it replies. Changes apply at once. The line under the switch says whether GLim is listening and which devices it's sending to, or why it isn't running. Up to 0.9.0-beta.5 GLim used ports 8000 and 8001; it moved so that GLim and Whorld (which uses 8000 and 8001) can run at the same time. If you set up TouchOSC for an earlier GLim, change its connection's ports to 8010 and 8011, or set GLim's back to 8000 and 8001 here. The first time, Windows Firewall asks whether GLim may use the network: allow it on private networks, or other devices can't reach it. macOS asks for Local Network access.
 
-It controls what the Perform Bar does: Blackout, play / pause, restart, the previous / next shader, the cue and Go, the slideshow (**Auto Advance** and its time), the output window and fullscreen, Spout (Syphon on macOS), NDI and its size, and the loaded shader's parameters. Not the queue, **Build FFGL**, **Export ISF** or **Analyze**.
+It controls what the Perform Bar does: Blackout, play / pause, restart, the previous / next shader, the cue and Go, the slideshow (**Auto Advance** and its time), the output window and fullscreen, Spout (Syphon on macOS), and the loaded shader's parameters. Not the queue, **Build FFGL**, **Export ISF** or **Analyze**.
 
 You need [TouchOSC](https://hexler.net/touchosc) (by hexler, for Windows, macOS, iOS and Android). **TouchOSC layouts** are in the `touchosc` folder:
 
@@ -420,8 +420,6 @@ The layout follows GLim: the switches light up as things are turned on (from the
 | `/glim/output` | 1 / 0 | Output window open / closed (closing works even when it's fullscreen) |
 | `/glim/fullscreen` | 1 / 0 | Fullscreen, as ⛶ (the output window's, if it's open) |
 | `/glim/spout` | 1 / 0 | Spout (Syphon on macOS) on / off |
-| `/glim/ndi` | 1 / 0 | NDI on / off |
-| `/glim/ndi/720p` | 1 / 0 | NDI at 1280×720 / 1920×1080 |
 | `/glim/param/1` … `/24` | 0 … 1 | Parameter slot (as above) |
 | `/glim/ping` | | Answered with `/glim/pong` and the computer's name |
 | `/glim/sync` | | Send the whole state again |
@@ -447,6 +445,45 @@ A knob or fader moves a parameter over its range (a note sets it by velocity); a
 
 **Settings → Input → MIDI** lists the mappings (with **Toggle** and **✕** to remove one, and **Remove All**), chooses the input (**All inputs**, or one controller), and says what GLim last heard. The mappings are kept in GLim's settings, not with the shaders. On Windows, a MIDI input can be open in one app at a time: close it in other apps (or choose another input) if Settings says GLim can't open it.
 
+## Live audio
+
+GLim can listen to a microphone, an audio interface's input, or the sound another app plays. Choose the input in **Settings → Input → Audio**; it's **None** at first, and nothing listens until you choose one. The first time, macOS asks whether GLim may use the microphone: allow it (or later in **System Settings → Privacy & Security → Microphone**). GLim only analyses the sound as it arrives: nothing is recorded or sent anywhere.
+
+**Sound from apps** (macOS 14.2 and later, as in Whorld): the same menu lists **Everything the Mac plays** and each app that uses sound (marked *quiet* while it isn't playing), so GLim can follow a music player, a browser or a DJ app with no loopback driver; the app still plays out loud as usual. An app's helpers count as the app (a browser plays from helper processes), and GLim follows the app if it quits and starts again; **↻** brings the list up to date. The first time, macOS asks whether GLim may record system audio: allow it (or later in **System Settings → Privacy & Security → Screen & System Audio Recording**, under *System Audio Recording Only*). Without that, GLim hears only silence, and Settings says so when the app is playing. On Windows, and on older macOS, use a loopback driver (VB-Cable on Windows, BlackHole on macOS) and choose it as the input.
+
+- **Gain** raises or lowers the input; **Auto level** follows the loudness, so a quiet room still moves things (up to 30 dB more). The bar under them shows the level, amber on a hit. **↻** looks again for inputs plugged in since.
+- **Shaders that listen** get the live sound in place of the test spectrum they show otherwise: Shadertoy's `audio` channel (spectrum and waveform, as on Shadertoy) and ISF's `audio` and `audioFFT` inputs. Plugins you build still take their sound from the host (Resolume).
+
+**Audio modulation** (**View → Modulation**, **⌥⌘7**; as Whorld's Modulation panel) moves the playing shader's parameters with the sound. Each row takes a **source** and adds it to a **target**. The sources:
+
+- **Level**, the bands **Bass** (20–150 Hz), **Low Mid** (150–600 Hz), **High Mid** (600 Hz–4 kHz) and **Treble** (4–16 kHz), and **Brightness** (how bright the sound is), each 0 to 100%;
+- the pulses **Hit** (any onset), **Kick** (one in the bass) and **Hats** (one in the treble): full at each hit, then falling with the row's Release;
+- **Beats**: a pulse every so many beats or bars (any length, 1/16 beat to 128 bars, fractions such as 1/3 too), at a **phase** (degrees: where the one falls in each);
+- **Beat LFO**: a wave locked to the beat (**Sine**, **Triangle**, **Ramp Up**, **Ramp Down**, **Square**), once every so many beats or bars, at a phase.
+
+The targets:
+
+- **Parameter 1, 2, 3…** by position, numbered as for MIDI and OSC (a colour takes four), so one setup works for every shader in the queue. The menu names the playing shader's parameters. **Amount** is the share of the parameter's range added at full source (negative turns it down). The slider itself doesn't move: the sound is added on top of where you set it.
+- **Next Shader**, **Random Shader** or **Restart**: on each hit or beat, or when a level crosses the **Threshold** going up (at most four times a second).
+
+**Curve** shapes the source (Linear; Soft lifts quiet sound; Hard favours loud; Gate is all or nothing at the threshold), **Polarity** Up adds 0 to Amount, Centered swings either side. **Attack** and **Release** (ms) set how fast the row follows the sound up and down. **Offset** (ms, −300 to 300) moves a row later, to line it up with what you hear; a beat row can also go earlier (negative), a hit row only later. The bar beside each row shows what it's sending. **Export…** and **Import…** keep the rows as a file. **Depth** scales every row; the switch at the top (or **Audio → Audio Modulation**, **⌘'**) turns them all off and on. Rows are kept in GLim's settings, not with the shaders, and apply only while an input is chosen.
+
+**The beat.** GLim finds the beat in the music, as Whorld does: it learns the tempo from the hits (70–180 BPM) within a few seconds and keeps a steady beat through kicks it can't hear, in a busy mix or a breakdown. After the music stops, beats go on for 8 more, then stop until it finds the beat again; the Beat LFO carries on at the last tempo. Under the meters, the Modulation window shows a light on each beat, the tempo, the count (**bar · beat**, bars 1 to 32) and the phrase (a box a bar, 8 bars); the Info Overlay shows the tempo and count too.
+
+Beats are counted from the first one GLim finds, which may not be the music's "one". To keep Beats and the Beat LFO in step with the music's phrases:
+
+- **Reset to 1.1** (**⌘\\**, or the button): press it just before the one (a drop, the start of a phrase), and the next beat becomes bar 1, beat 1; pressed up to 100 ms late, the beat just gone becomes 1.1. With **Audio → Reset to 1.1 When Turned On**, turning Audio Modulation on does it too.
+- **−** / **+** (**⌘[** / **⌘]**) move the count a beat back or on; with **⇧** a bar; with **⌥** half a beat, for a beat GLim found on the off-beats. Nothing fires on a move, and the Beat LFO eases to its new place over a beat.
+
+**Ableton Link** (**Audio → Ableton Link**, or the switch in the Modulation window; as in Whorld) keeps time with Ableton Live and other Link apps on this computer or the network. While the session has other apps, its tempo, beats and bars drive Beats and the Beat LFO in place of the beat GLim hears in the music; with none, the music's beat takes over again. It works without an audio input too. The Modulation window says how many Link apps there are, the session's tempo, and where the beat comes from.
+
+- Link lines up beats and bars with the other apps, but each counts bars its own way, so phrases start at **Reset to 1.1**. With **Start/Stop sync**, beats come only while the session plays (Ableton Live's transport, for one), counting from the bar where it started.
+- While Link drives the beat, **−** / **+** move the count by bars (the session sets the beat within the bar), and **Half Beat** does nothing.
+- If the other apps drop off the network, GLim keeps their tempo and beat for 30 seconds and looks for them again for 5 minutes ("Reconnecting…").
+- The first time Link is on, macOS asks whether GLim may find devices on your local network (Windows Firewall asks too): allow it, or Link can only reach apps on this computer.
+
+MIDI Learn can map these (the Audio menu's items, and the Modulation window's switch, Depth and buttons), and OSC has them as `/glim/mod/on`, `/glim/mod/depth` (0 to 1), `/glim/mod/downbeat`, `/glim/mod/beatback`, `/glim/mod/beatfwd`, `/glim/mod/barback`, `/glim/mod/barfwd`, `/glim/mod/halfback` and `/glim/mod/halffwd`.
+
 ## Troubleshooting
 
 **Starting GLim**
@@ -461,8 +498,8 @@ A knob or fader moves a parameter over its range (a note sets it by velocity); a
 - **Plugin missing in Resolume**: check that the `.dll` (Windows) or `.bundle` (macOS) is in a folder Resolume scans, then restart Resolume. FFGL shows only the first 16 characters of a plugin name. GLim keeps those 16 characters unique within one batch.
 - **Settings aren't kept:** GLim saves them next to the shader, so the shader's folder must be writable (not inside a zip, a read-only drive or `Program Files`).
 
-**Network (NDI and remote control)**
-- **Other computers don't see the NDI source, or TouchOSC stays *not connected*:**
+**Network (remote control)**
+- **TouchOSC stays *not connected*:**
   - Both devices must be on the same network. Guest and public Wi-Fi often keep devices apart.
   - Windows: allow GLim through the firewall on private networks (*Windows Security → Firewall & network protection → Allow an app through firewall*), and check that your network is set to *Private* (*Settings → Network & internet*), not *Public*.
   - macOS: turn GLim on in *System Settings → Privacy & Security → Local Network*.
@@ -483,7 +520,7 @@ When something goes wrong, please include:
 - **The shader**, if it's about one: paste its code, or attach the shader file and its `.glim.json` (if it has one) in a zip.
 - A screenshot, if it's about how something looks.
 
-If GLim won't start at all, its self-test can show why. It converts and builds one shader and checks Spout or Syphon, NDI and remote control, without opening the window, and writes `selftest.log`:
+If GLim won't start at all, its self-test can show why. It converts and builds one shader and checks Spout or Syphon, remote control and audio, without opening the window, and writes `selftest.log`:
 
 - **Windows:** in the folder with GLim.exe, type `powershell` in File Explorer's address bar and press Enter, then type `.\GLim.exe --selftest ` and a space, drag any shader file into the window (that types its path), type a space and `selftest`, and press Enter.
 - **macOS:** in Terminal, type `/Applications/GLim.app/Contents/MacOS/GLim --selftest ` and a space, drag any shader file into the window, type a space and `~/Desktop/selftest`, and press Return.
@@ -528,14 +565,10 @@ The command line runs from source only, not from GLim.exe or GLim.app.
 
 ## About GLim
 
-GLim is made by [Busy Squirrel](https://sqrl.biz) and released under the MIT license.
+GLim is made by [Busy Squirrel](https://sqrl.biz) and released under the GNU General Public License, version 3 or later (up to 0.9.0-beta.5 it was MIT-licensed), so that it can include Ableton Link (copyright Ableton AG, under the GPL, version 2 or later). What you make with it isn't GPL: the plugin template and the code GLim writes into your plugins and ISF files are MIT-licensed (`templates/ffgl/LICENSE.txt`), and a converted shader keeps its author's license.
 
 **Made with AI.** GLim was built with AI coding tools, Claude Code (by Anthropic) and Google Antigravity. Most of its code, the 18 shaders that come with it and this manual were written by AI, directed by a person who decided what GLim should do and tested each version on Windows and macOS, in Resolume and MadMapper. If something doesn't work as this manual says, please report it (see *Reporting problems*).
 
-## NDI
-
-NDI® is a registered trademark of Vizrt NDI AB. GLim uses the NDI® SDK (through the cyndilib library) to send video; it isn't made or endorsed by Vizrt NDI AB. NDI runtime: Copyright © 2023–2026 Vizrt NDI AB, all rights reserved; its license notices ship with GLim (`cyndilib/wrapper/bin/*licenses*.txt`), and the terms NDI asks users to agree to are at the top of `THIRD_PARTY_NOTICES.txt`. More about NDI: [ndi.video](https://ndi.video/).
-
 ## Privacy
 
-GLim doesn't collect any data. Its only connection to the internet is the update check (see *Updating and uninstalling*): once a day, it downloads GitHub's public list of GLim releases, sending only GLim's version number. Turn it off with the **Check for updates automatically** box. Otherwise it uses your local network only for NDI output and for remote control (OSC on UDP port 8010, which **Settings → Input** can change or turn off).
+GLim doesn't collect any data. Its only connection to the internet is the update check (see *Updating and uninstalling*): once a day, it downloads GitHub's public list of GLim releases, sending only GLim's version number. Turn it off with the **Check for updates automatically** box. Otherwise it uses your local network only for remote control (OSC on UDP port 8010, which **Settings → Input** can change or turn off). The audio input or app sound you choose is analysed as it arrives and never recorded or sent.

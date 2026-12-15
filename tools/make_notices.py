@@ -1,7 +1,6 @@
-"""Write THIRD_PARTY_NOTICES.txt: the terms NDI's license asks users to agree
-to, and the licenses of the third-party software that GLim's packaged app
-(GLim.exe or GLim.app) contains, as their licenses require when the
-app is distributed.
+"""Write THIRD_PARTY_NOTICES.txt: the licenses of the third-party software
+that GLim's packaged app (GLim.exe or GLim.app) contains, as their licenses
+require when the app is distributed.
 
 Usage: venv\\Scripts\\python tools\\make_notices.py [OUT_DIR]   (default: dist)
 compile.py runs it after each build. It covers what this platform's build
@@ -38,12 +37,17 @@ COMPONENTS = [
     ("PyOpenGL", "OpenGL", "PyOpenGL", "OpenGL", ["lic:pyopengl.txt"], "all"),
     ("pyGLFW", "windows for the preview and the output", "glfw", "glfw", ["dist:LICENSE.txt"], "all"),
     ("GLFW", "windows for the preview and the output (inside pyGLFW)", None, "glfw", ["lic:glfw.txt"], "all"),
-    ("NumPy", "frame buffers for NDI", "numpy", "numpy", ["dist:LICENSE.txt"], "all"),
-    ("cyndilib", "NDI output", "cyndilib", "cyndilib", ["dist:LICENSE"], "all"),
-    ("NDI® runtime", "NDI output (inside cyndilib)", "cyndilib", "cyndilib", ["dist:*icenses*.txt"], "all"),
-    ("pugixml-cython", "NDI metadata (used by cyndilib)", "pugixml-cython", "pugixml_cython",
-     ["dist:LICENSE", "dist:LICENSE-pugixml"], "all"),
+    ("NumPy", "live audio analysis", "numpy", "numpy", ["dist:LICENSE.txt"], "all"),
     ("python-osc", "OSC remote control", "python-osc", "pythonosc", ["lic:python-osc.txt"], "all"),
+    ("sounddevice", "live audio input", "sounddevice", "sounddevice", ["dist:LICENSE"], "all"),
+    ("PortAudio", "live audio input (inside sounddevice)", None, "sounddevice", ["lic:portaudio.txt"], "all"),
+    ("cffi", "live audio input (used by sounddevice)", "cffi", "sounddevice", ["dist:LICENSE"], "all"),
+    ("pycparser", "live audio input (used by cffi)", "pycparser", "pycparser", ["dist:LICENSE"], "all"),
+    ("LinkPython-extern", "Ableton Link", "LinkPython-extern", "link", ["dist:LICENSE.md"], "all"),
+    ("Ableton Link", "Ableton Link (inside LinkPython-extern; GPLv2 or later)", None, "link",
+     ["lic:ableton-link.txt"], "all"),
+    ("asio", "Ableton Link's networking (inside LinkPython-extern)", None, "link", ["lic:asio.txt"], "all"),
+    ("pybind11", "Ableton Link (inside LinkPython-extern)", None, "link", ["lic:pybind11.txt"], "all"),
     ("certifi", "certificates for the update check's secure connection to GitHub", "certifi", "certifi",
      ["dist:LICENSE"], "all"),
     ("packaging", "used by the libraries above", "packaging", "packaging",
@@ -64,38 +68,14 @@ SOURCES = {
     "pyopengl.txt": "https://github.com/mcfletch/pyopengl/blob/master/license.txt",
     "glfw.txt": "https://github.com/glfw/glfw/blob/master/LICENSE.md",
     "python-osc.txt": "https://github.com/attwad/python-osc/blob/main/LICENSE.txt",
+    "portaudio.txt": "https://github.com/PortAudio/portaudio/blob/master/LICENSE.txt",
     "spout.txt": "https://github.com/leadedge/Spout2/blob/master/LICENSE",
     "syphon.txt": "https://github.com/Syphon/Syphon-Framework/blob/master/License.txt",
+    "ableton-link.txt": "https://github.com/Ableton/link/blob/master/LICENSE.md and GNU-GPL-v2.0.md",
+    "asio.txt": "https://github.com/chriskohlhoff/asio/blob/master/asio/COPYING and LICENSE_1_0.txt",
+    "pybind11.txt": "https://github.com/pybind/pybind11/blob/master/LICENSE",
 }
 
-# The terms the NDI SDK license (paragraph 3d) requires users to agree to when
-# a product that includes NDI is distributed.
-NDI_TERMS = """\
-NDI
----
-
-GLim includes the NDI® runtime, which belongs to Vizrt NDI AB. NDI's
-license asks everyone who gets it to agree to the following. These terms
-apply to the NDI software inside GLim only:
-
-  - Don't modify the NDI software.
-  - Don't reverse engineer, disassemble or recompile it, or the protocols it
-    uses, and don't try to.
-  - Don't get around any of its technical limits.
-  - Don't remove or change any of its copyright or other notices.
-  - NDI and its licensors give no warranty, and as far as the law allows,
-    they aren't liable for any damage from using GLim.
-  - Follow United States export law: don't export GLim, or any part of
-    it, in a way that breaks it.
-  - If you use GLim to make your own products that use NDI, follow the
-    NDI SDK license: keep them fully NDI-compatible, and include these NDI
-    terms in your own license.
-
-The NDI runtime is copyright (c) 2023-2026 Vizrt NDI AB. All rights reserved.
-NDI® is a registered trademark of Vizrt NDI AB. GLim isn't made or
-endorsed by Vizrt NDI AB. More about NDI: https://ndi.video/
-
-The NDI SDK license: https://ndi.link/ndisdk_license""".split("\n")
 
 
 def read(path):
@@ -184,7 +164,7 @@ def main(out_dir):
     for title, use, dist, module, files, where in COMPONENTS:
         if where not in ("all", platform) or not in_build(module):
             continue
-        if dist and not title.startswith("NDI"):     # the NDI runtime's isn't cyndilib's
+        if dist:
             try:
                 title = f"{title} {metadata.version(dist)}"
             except metadata.PackageNotFoundError:
@@ -198,11 +178,12 @@ def main(out_dir):
     head = [
         f"GLim {__version__}: third-party notices",
         "",
-        "GLim's own code is under the MIT License (LICENSE.txt). GLim also",
-        "contains the software by others listed below, each used under the license",
-        "that follows its name. These notices are included as those licenses require.",
-        "",
-    ] + NDI_TERMS + [
+        "GLim's own code is under the GNU General Public License, version 3 or",
+        "later (LICENSE.txt); its FFGL plugin template and the code it writes into",
+        "the plugins and ISF files you make are under the MIT License",
+        "(templates/ffgl/LICENSE.txt). GLim also contains the software by others",
+        "listed below, each used under the license that follows its name. These",
+        "notices are included as those licenses require.",
         "",
         "Contents:",
     ] + [f"  - {t}: {u}" for t, u, _ in sections]

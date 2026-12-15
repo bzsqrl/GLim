@@ -4,10 +4,9 @@
 #   sh setup_mac_venv.sh
 # Needs Python 3.15 from python.org (the macOS 64-bit universal2 installer);
 # Homebrew's Python is built for one CPU type only.
-# Packages without a universal2 wheel (cyndilib, glfw, numpy, Pillow,
-# pugixml-cython) are installed from their Apple silicon wheels, then each
-# compiled file gets the Intel half from the Intel wheel (lipo). (delocate-merge
-# can't: cyndilib's NDI library is already universal in both.) Versions come
+# Packages without a universal2 wheel (cffi, glfw, numpy, Pillow) are
+# installed from their Apple silicon wheels, then each compiled file gets the
+# Intel half from the Intel wheel (lipo). Versions come
 # from requirements.txt.
 set -eu
 PYTHON_VERSION=3.15

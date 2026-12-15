@@ -2,7 +2,7 @@
 right of the Log heading. Tabs follow Whorld's Settings, so the two apps keep
 the same things in the same places: General (the shader folder loaded at
 launch, update checks), Appearance (the sqrl theme, shared with Whorld) and
-Input (OSC remote control and MIDI; Whorld keeps both there too). Changes apply at once;
+Input (OSC remote control, MIDI and the audio input). Changes apply at once;
 there's no OK button."""
 import os
 import time
@@ -11,6 +11,8 @@ from tkinter import colorchooser
 
 import customtkinter as ctk
 
+import app_audio
+import audio_control
 import fast_widgets as W
 import midi_remote
 import osc_remote
@@ -24,6 +26,9 @@ TABS = ("General", "Appearance", "Input")
 WIDTH = 520
 STATUS_MS = 1000            # how often the OSC and MIDI status lines are refreshed
 ALL_INPUTS = "All inputs"
+NO_AUDIO = "None"
+APPS_HEADING = "Sound from apps"           # a heading in the Input menu (choosing it does nothing)
+METER_MS = 60
 
 
 class SettingsWindow(ctk.CTkToplevel):
@@ -91,6 +96,9 @@ class SettingsWindow(ctk.CTkToplevel):
         if self._status_job:
             self.after_cancel(self._status_job)
             self._status_job = None
+        if getattr(self, "_meter_job", None):
+            self.after_cancel(self._meter_job)
+            self._meter_job = None
         self.destroy()
 
     # ── Pieces ───────────────────────────────────────────────────────────────
@@ -405,6 +413,7 @@ class SettingsWindow(ctk.CTkToplevel):
                             "at once.")
         self.lbl_touchosc = self._caption(page, "")
         self._build_midi(page)
+        self._build_audio(page)
         self._end(page)
         self._update_osc_widgets()
 
@@ -549,7 +558,128 @@ class SettingsWindow(ctk.CTkToplevel):
                 text += f" · heard {midi.heard[0]}"
         self.lbl_midi_status.configure(text=text, text_color=colour)
 
+    # ── Audio ────────────────────────────────────────────────────────────────
+
+    def _build_audio(self, page):
+        audio = self.app.audio
+        self._section(page, "Audio")
+        row = ctk.CTkFrame(page, fg_color="transparent")
+        row.pack(fill="x", padx=16, pady=(4, 0))
+        ctk.CTkLabel(row, text="Input").pack(side="left")
+        self.audio_input = ctk.CTkOptionMenu(row, values=[NO_AUDIO], width=260, command=self._audio_chosen)
+        self.audio_input.pack(side="left", padx=(12, 0))
+        b = ctk.CTkButton(row, text="↻", width=30, command=lambda: self._fill_audio_devices(True))
+        b.pack(side="left", padx=(6, 0))
+        W.tip(b, "Look again for audio inputs (one plugged in since) and for apps using sound.")
+        b = ctk.CTkButton(row, text="Modulation…", width=110, command=lambda: self.app.show_modulation())
+        b.pack(side="right")
+        W.tip(b, f"Rows that move the shader's parameters with the sound (View › Modulation, {W.keys('⌥⌘7')}).")
+        row = tk.Frame(page, bg=T.PANEL)            # a Tk frame: the slider takes its background
+        row.pack(fill="x", padx=16, pady=(10, 0))
+        ctk.CTkLabel(row, text="Gain").pack(side="left")
+        lo, hi = audio_control.GAIN_RANGE
+        self.audio_gain = W.Scale(row, lo, hi, command=lambda v: self._gain_moved(float(v)))
+        self.audio_gain.configure(length=W.px(180))
+        self.audio_gain.set(audio.gain)
+        self.audio_gain.pack(side="left", padx=(12, 0))
+        self.lbl_gain = ctk.CTkLabel(row, text="", width=60, font=T.mono(12))
+        self.lbl_gain.pack(side="left", padx=(6, 0))
+        self.var_auto = tk.BooleanVar(value=audio.auto)
+        cb = ctk.CTkCheckBox(row, text="Auto level", variable=self.var_auto,
+                             command=lambda: audio.set_gain(auto=self.var_auto.get()))
+        cb.pack(side="left", padx=(12, 0))
+        W.tip(cb, "Follow the loudness: quiet rooms still move the picture (up to 30 dB more).")
+        self.audio_meter = tk.Canvas(page, height=W.px(10), highlightthickness=0, bd=0, bg=T.LINE)
+        self.audio_meter.pack(fill="x", padx=16, pady=(10, 0))
+        self.lbl_audio_status = self._caption(page, "")
+        self._caption(page, "Sound for the shaders that listen (Shadertoy's audio channel, ISF's audio "
+                            "and FFT inputs; they show a test spectrum until an input is chosen), and for "
+                            "audio modulation. macOS asks once for permission to use the input." +
+                            (" Sound from apps (macOS 14.2 and later) hears what an app plays, or everything "
+                             "the Mac plays, with no loopback driver; macOS asks once for permission to "
+                             "record system audio." if app_audio.available() else ""))
+        self._show_gain()
+        self._fill_audio_devices(False)
+        self._meter_job = self.after(METER_MS, self._audio_tick)
+
+    def _fill_audio_devices(self, rescan):
+        """None, the inputs, then Sound from apps (as Whorld's): Everything the
+        Mac plays and each app using sound ("(quiet)" while it isn't playing)."""
+        audio = self.app.audio
+        names = audio.devices(rescan=rescan)
+        keys = {NO_AUDIO: None}
+        keys.update((n, n) for n in names)
+        dev = audio.device
+        if app_audio.available():
+            keys[APPS_HEADING] = APPS_HEADING
+            keys["   " + app_audio.ALL_NAME] = app_audio.ALL_KEY
+            apps = audio.app_sources()
+            for key, name, playing in apps:
+                keys[f"   {name}" + ("" if playing else " (quiet)")] = key
+            if app_audio.is_app(dev) and dev not in keys.values():
+                keys[f"   {audio.label()} (not using sound)"] = dev
+        if dev and dev not in keys.values():
+            keys[audio.label() + (" (not connected)" if not app_audio.is_app(dev) else "")] = dev
+        self._audio_keys = keys
+        self.audio_input.configure(values=list(keys))
+        self._show_audio_choice()
+        self._show_audio_status()
+
+    def _show_audio_choice(self):
+        dev = self.app.audio.device
+        self.audio_input.set(next((label for label, key in self._audio_keys.items() if key == dev), NO_AUDIO))
+
+    def _audio_chosen(self, choice):
+        key = self._audio_keys.get(choice, choice)
+        if key == APPS_HEADING:
+            self._show_audio_choice()           # a heading, not a choice
+            return
+        self.app.audio.set_device(key)
+        self._show_audio_status()
+
+    def _gain_moved(self, v):
+        self.app.audio.set_gain(gain_db=round(v))
+        self._show_gain()
+
+    def _show_gain(self):
+        self.lbl_gain.configure(text=f"{self.app.audio.gain:+.0f} dB")
+
+    def _show_audio_status(self):
+        audio = self.app.audio
+        if not audio.device:
+            text, colour = "Off: choose an input to hear sound.", T.DIM
+        elif not audio.running:
+            text, colour = f"{audio.label()}: {audio.error or 'stopped'}.", T.AMBER_TEXT
+        else:
+            latest = audio.latest()
+            level = latest["sources"]["level"] if latest else 0.0
+            extra = f" · auto +{audio.engine.analyzer.auto_db:.0f} dB" if audio.auto else ""
+            text = f"Listening to {audio.label()} ({audio.engine.input.rate} Hz){extra}"
+            colour = T.DIM
+            if audio.note:
+                text, colour = f"{audio.label()}: {audio.note}.", T.AMBER_TEXT
+            elif app_audio.is_app(audio.device):
+                pass                            # an app's silence: it isn't playing
+            elif audio.engine.input.frames and level == 0.0 and not audio.auto:
+                text += " · silent (no sound, or no permission: System Settings › Privacy › Microphone)"
+        self.lbl_audio_status.configure(text=text, text_color=colour)
+
+    def _audio_tick(self):
+        self._meter_job = None
+        if not self.winfo_exists():
+            return
+        latest = self.app.audio.latest()
+        c = self.audio_meter
+        c.delete("all")
+        if latest:
+            w, h = c.winfo_width(), c.winfo_height()
+            v = latest["sources"]["level"]
+            c.create_rectangle(0, 0, int(w * v), h, fill=T.AMBER if latest["sources"]["hit"] > 0.5 else T.ACCENT,
+                               width=0)
+        self._meter_job = self.after(METER_MS, self._audio_tick)
+
     def _refresh_status(self):
         self._show_status()
         self._show_midi_status()
+        self._show_audio_status()
         self._status_job = self.after(STATUS_MS, self._refresh_status)

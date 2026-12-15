@@ -30,6 +30,7 @@ import swipe                                                           # noqa: E
 import theme as T                                                      # noqa: E402
 from osc_remote import OscRemote                                       # noqa: E402
 from midi_remote import MidiRemote                                     # noqa: E402
+from audio_control import AudioControl                                 # noqa: E402
 from settings_window import SettingsWindow                             # noqa: E402
 
 ctk_fixes.apply()       # before any widget exists: buttons that ignored some clicks
@@ -192,6 +193,12 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         self.editor.midi = self.midi
         self.editor.learn.remote = self.midi
         self.midi.on_change = self._midi_changed
+        # Live audio and audio modulation (Settings > Input > Audio, View > Modulation)
+        self.audio = AudioControl(self, self.editor, self.log)
+        self.editor.audio = self.audio
+        self.audio.on_change = self._audio_changed
+        import atexit
+        atexit.register(self.audio.close)       # stop the input before Python goes
         self.editor.learn.register_tree(self.tree, self._queue_slot)
         self.editor.learn.register_tree(self.perform_list, lambda iid: self._slot_of(iid))
         threading.excepthook = self._thread_exception
@@ -767,6 +774,29 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         shader.add_command(label="Analyze", accelerator=A("Return"), command=self._analyze_single)
         bar.add_cascade(label="Shader", menu=shader)
 
+        # Audio, as Whorld's: the modulation rows on or off (the rows: View >
+        # Modulation), and keeping the count with the music. Through do_action,
+        # so MIDI Learn picks them.
+        audio_menu = tk.Menu(bar, tearoff=0)
+        act = lambda *a: (lambda: ed.do_action(a))                     # noqa: E731
+        check(audio_menu, "Audio Modulation", "modulation", act("mod_on"), A("'"))
+        check(audio_menu, "Reset to 1.1 When Turned On", "reset_on",
+              lambda: self.audio.set_reset_on(not self.audio.reset_on))
+        audio_menu.add_separator()
+        audio_menu.add_command(label="Reset to 1.1", accelerator=A("\\"), command=act("reset_one"))
+        for label, beats, keyname, shift, opt in (
+                ("Beat Back", -1, "[", False, False), ("Beat Forward", 1, "]", False, False),
+                ("Bar Back", -4, "[", True, False), ("Bar Forward", 4, "]", True, False),
+                ("Half Beat Back", -0.5, "[", False, True), ("Half Beat Forward", 0.5, "]", False, True)):
+            audio_menu.add_command(label=label, accelerator=A(keyname, shift=shift, opt=opt),
+                                   command=act("nudge", beats))
+        audio_menu.add_separator()
+        if self.audio.link:
+            check(audio_menu, "Ableton Link", "link", lambda: self.audio.set_link(not self.audio.link_on))
+            audio_menu.add_separator()
+        audio_menu.add_command(label="Audio Settings…", command=lambda: self.show_settings("Input"))
+        bar.add_cascade(label="Audio", menu=audio_menu)
+
         # View
         view = tk.Menu(bar, tearoff=0)
         view.add_command(label="Enter Full Screen", accelerator=A("F"), command=ed._toggle_fullscreen)
@@ -779,21 +809,11 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         # ? (Shift-/, EditorPanel.key, as Whorld's): Tk only shows it
         check(view, "Show Info Overlay", "info", ed.toggle_info, "?")
         check(view, "MIDI Learn", "learn", self.toggle_midi_learn, A("L", opt=True))
+        view.add_command(label="Modulation", accelerator=A("7", opt=True), command=self.show_modulation)
         view.add_separator()
         sender = "Syphon" if mac else "Spout"
         # no key: ⇧⌘Y (Whorld's) is macOS's Make New Sticky Note, which Tk can't keep from running
         check(view, f"{sender} Output", "spout", lambda: ed.toggle_sending("spout"))
-        check(view, "NDI Output", "ndi", lambda: ed.toggle_sending("ndi"))
-        ndi_size = tk.StringVar(self, value=ed.ndi_size)
-        sizes = tk.Menu(view, tearoff=0)
-
-        def pick_size():
-            ed.ndi_size_menu.set(ndi_size.get())
-            ed._ndi_size_choice(ndi_size.get())
-        from glim import validate as V
-        for size in V.NDI_SIZES:
-            sizes.add_radiobutton(label=size, variable=ndi_size, value=size, command=pick_size)
-        view.add_cascade(label="NDI Size", menu=sizes)
         bar.add_cascade(label="View", menu=view)
 
         # Window: the views, as Whorld's layouts
@@ -829,11 +849,11 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
             full = bool(out_open and out.fullscreen)
             on = {"pause": not ed.playing, "auto": ed.auto, "blackout": ed.blacked_out,
                   "detach": out_open and out.windowed, "bar": ed.bar_shown, "tips": W.Tip.shown,
-                  "info": ed.info_on, "learn": self.midi.learning,
-                  "spout": ed.send_on.get("spout", False), "ndi": ed.send_on.get("ndi", False)}
+                  "info": ed.info_on, "learn": self.midi.learning, "modulation": self.audio.on,
+                  "reset_on": self.audio.reset_on, "link": self.audio.link_on,
+                  "spout": ed.send_on.get("spout", False)}
             for key, var in state.items():
                 var.set(bool(on.get(key)))
-            ndi_size.set(ed.ndi_size)
             some = bool(ed.get_playlist())
             for label in ("Next Shader", "Previous Shader", "Random Shader"):
                 shader.entryconfigure(label, state="normal" if some else "disabled")
@@ -844,7 +864,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
             view.entryconfigure(2, state="disabled" if full else "normal")
             if not V.SENDER_KIND:
                 view.entryconfigure(f"{sender} Output", state="disabled")
-        for m in (shader, view):
+        for m in (shader, view, audio_menu):
             m.configure(postcommand=refresh)
         tk.Tk.configure(self, menu=bar)
         W.Tip.shown = ffprefs.load().get("tips", True)     # View > Show Tips on Hover (⌥⌘I)
@@ -873,6 +893,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         def run(fn):
             return lambda e: (fn(), "break")[1]
         keys = [(f"<{mod}-o>", self.open_file), (f"<{mod}-s>", ed.save), (f"<{mod}-S>", self.save_file),
+                (f"<{mod}-apostrophe>", lambda: ed.do_action(("mod_on",))),   # Audio Modulation
                 (f"<{mod}-F>", ed.fullscreen_other), (f"<{mod}-Return>", self._analyze_single),
                 # ⌥⌘B: Tk on macOS names the key by what Option makes of it (∫)
                 ("<Command-Option-integral>" if mac else "<Control-Alt-b>",
@@ -883,17 +904,45 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         if mac:
             # ⌥⌘I: Tk names the key by what Option makes of it (a dead key, unnamed),
             # so match the I key itself (macOS key code 34, in the top byte)
-            # ⌥⌘L (MIDI Learn) the same way: the L key is 37
+            # ⌥⌘L (MIDI Learn) and ⌥⌘7 (Modulation) the same way: keys 37, and 26
+            # (89 on the keypad)
             def tips_key(e):
                 if e.state & 0x18 == 0x18 and not e.state & 0x1:
-                    fn = {34: self.toggle_tips, 37: self.toggle_midi_learn}.get(e.keycode >> 24)
+                    fn = {34: self.toggle_tips, 37: self.toggle_midi_learn,
+                          26: self.show_modulation, 89: self.show_modulation}.get(e.keycode >> 24)
                     if fn:
                         fn()
                         return "break"
             self.bind_all("<KeyPress>", tips_key, add="+")
+
+            # The beat keys (Audio menu, as Whorld's): ⌘\ Reset to 1.1, ⌘[ / ⌘]
+            # a beat, with ⇧ a bar, with ⌥ half a beat. By key code ([ 33, ] 30,
+            # \ 42), since ⇧ and ⌥ change the characters
+            def beat_key(e):
+                code, st = e.keycode >> 24, e.state
+                if not st & 0x8 or st & 0x4 or code not in (30, 33, 42):
+                    return None
+                if code == 42:
+                    if st & 0x11:
+                        return None
+                    ed.do_action(("reset_one",))
+                    return "break"
+                d = 1 if code == 30 else -1
+                beats = d * 0.5 if st & 0x10 else d * 4 if st & 0x1 else d
+                if st & 0x10 and st & 0x1:
+                    return None
+                ed.do_action(("nudge", beats))
+                return "break"
+            self.bind_all("<KeyPress>", beat_key, add="+")
         else:
             keys.append(("<Control-Alt-i>", self.toggle_tips))
             keys.append(("<Control-Alt-l>", self.toggle_midi_learn))
+            keys.append(("<Control-Alt-Key-7>", self.show_modulation))
+            keys.append(("<Control-backslash>", lambda: ed.do_action(("reset_one",))))
+            for seq, beats in (("<Control-bracketleft>", -1), ("<Control-bracketright>", 1),
+                               ("<Control-braceleft>", -4), ("<Control-braceright>", 4),
+                               ("<Control-Alt-bracketleft>", -0.5), ("<Control-Alt-bracketright>", 0.5)):
+                keys.append((seq, lambda b=beats: ed.do_action(("nudge", b))))
         for seq, fn in keys:
             self.bind_all(seq, run(fn))
         if not mac:
@@ -940,6 +989,20 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         data = ffprefs.load()
         data["tips"] = W.Tip.shown
         ffprefs.save(data)
+
+    def show_modulation(self):
+        """View > Modulation (⌥⌘7), as Whorld's Modulation panel."""
+        from modulation_window import ModulationWindow
+        return ModulationWindow.show(self)
+
+    def _audio_changed(self):
+        from modulation_window import ModulationWindow
+        for win in (ModulationWindow._open, SettingsWindow._open):
+            if win is not None and win.winfo_exists():
+                if isinstance(win, ModulationWindow):
+                    win.refresh()
+                else:
+                    win._show_audio_status()
 
     def show_settings(self, tab=None):
         """The Settings window (src/settings_window.py)."""
@@ -1908,7 +1971,7 @@ def _selftest(shader, out_dir):
         lines.append(f"built {dst}")
     except Exception:
         lines.append(traceback.format_exc())
-    for kind, make in ((V.SENDER_KIND, V.FrameSender), ("NDI", V.NdiSender)):
+    for kind, make in ((V.SENDER_KIND, V.FrameSender),):
         if not kind:
             continue
         try:
@@ -1932,6 +1995,30 @@ def _selftest(shader, out_dir):
         ins.close()
     except Exception as e:
         lines.append(f"midi: {e}")
+    try:                                # audio: PortAudio loads (bundled), the analysis works on a tone;
+        import numpy as np              # no stream is opened, so macOS doesn't ask for the microphone
+        import sounddevice as sd
+        from audio_input import Analyzer, AudioInput
+        a = Analyzer(48000)
+        tone = (0.3 * np.sin(2 * np.pi * 100 * np.arange(48000) / 48000)).astype(np.float32)
+        a.feed(tone)                    # a second of it: ~90 hops, and the beat tracker's steps
+        if not a.sources["bass"] > 0.5:
+            raise RuntimeError(f"analysis: bass {a.sources['bass']:.2f}")
+        import app_audio                # sound from apps: the calls load (no tap made: no permission asked)
+        taps = f", sound from apps: {len(app_audio.apps())} apps" if app_audio.available() else ""
+        lines.append(f"audio: ok ({sd.get_portaudio_version()[1].split(',')[0]}, "
+                     f"{len(AudioInput.devices())} inputs{taps})")
+    except Exception as e:
+        lines.append(f"audio: {e}")
+    try:                                # Ableton Link: the library loads and keeps a session (not on the network)
+        import link
+        session = link.Link(123.0)
+        tempo = session.captureSessionState().tempo()
+        if abs(tempo - 123.0) > 1e-6:
+            raise RuntimeError(f"tempo {tempo}")
+        lines.append("link: ok")
+    except Exception as e:
+        lines.append(f"link: {e}")
     try:                                # update check: GitHub answers over HTTPS (bundled certificates)
         releases = ffupdates.fetch()
         lines.append(f"updates: ok ({len(releases)} releases, newest {max(r.version for r in releases)})"

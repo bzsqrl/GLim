@@ -20,9 +20,15 @@ the other's name and key. CC0: copy freely.
 | Detach | The picture in a window of its own, for a projector; again to put it back | ⌘D; double-click the picture |
 | Enter Full Screen | The picture full screen | ⌘F; ⇧⌘F on another display; Esc returns |
 | Syphon Output (macOS) / Spout Output (Windows) | The picture for other apps on the computer | View menu |
-| NDI Output | The picture over the network | View menu |
 | Show Tips on Hover | Tips naming what a control does, and its menu item and key | ⌥⌘I |
 | MIDI Learn | Map a knob or pad: click a control, then move it; the inputs show in accent boxes; Esc ends | View › MIDI Learn, ⌥⌘L |
+| Modulation | The audio modulation rows: Source, Target, Amount, Curve, Attack, Release; Depth and the switch above | View › Modulation, ⌥⌘7 |
+| Audio Modulation | Every modulation row on or off | Audio › Audio Modulation, ⌘' |
+| Sound from apps | The input menu's part for an app's sound (macOS 14.2+): Everything the Mac plays, then each app ("(quiet)" when not playing, "(not using sound)" when gone) | Settings › Input › Audio |
+| Ableton Link | Keeps time with Link apps: their beat drives Beats and the Beat LFO while the session has others; Start/Stop sync | Audio › Ableton Link, and the Modulation window |
+| Reset to 1.1 | The next beat becomes bar 1, beat 1 (pressed up to 100 ms late: the beat just gone) | Audio › Reset to 1.1, ⌘\ |
+| Beat Back / Beat Forward | The count a beat back or on; Bar (⇧) and Half Beat (⌥) the same | ⌘[ / ⌘], ⇧⌘[ / ⇧⌘], ⌥⌘[ / ⌥⌘] |
+| Beats, Beat LFO | Modulation sources locked to the beat: a pulse, a wave (Sine, Triangle, Ramp Up, Ramp Down, Square) | |
 | Show Info Overlay | What the Perform Bar says, large over the picture's corner; never in the outputs to other apps; off on entering full screen | ? |
 | Parameters | The controls of the patch or shader playing | |
 | Save Settings | Keep the parameters' values with the shader (GLim) | ⌘S |

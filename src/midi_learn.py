@@ -190,14 +190,14 @@ class LearnView:
                     try:
                         if x.cget("bg") == base:
                             parts.append(x)
-                    except tk.TclError:
+                    except (tk.TclError, ValueError):   # CustomTkinter widgets have no bg
                         continue
                     stack.extend(x.winfo_children())
             colour = blend(T.ACCENT, self._saved[w]["bg"], amount, w)
             for x in [w] + self._row_parts.get(w, []):
                 try:
                     x.configure(bg=colour)
-                except tk.TclError:
+                except (tk.TclError, ValueError):
                     pass
 
     def _forget(self, w):
@@ -212,7 +212,7 @@ class LearnView:
             try:
                 if saved and x.winfo_exists():
                     x.configure(**saved)
-            except tk.TclError:
+            except (tk.TclError, ValueError):
                 pass
         stack = [w]
         while stack:

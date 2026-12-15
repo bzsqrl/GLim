@@ -342,10 +342,7 @@ def desktop():
     c += [lay.switch("output", out, "OUTPUT WINDOW", "/output"),
           lay.switch("fullscreen", full, "FULLSCREEN", "/fullscreen")]
     c.append(lay.caption("cap_send", (x0, 500, 300, 26), "SEND"))
-    spout, ndi, small = row(528, 80, x0, x1, 3, GAP)
-    c += [lay.switch("spout", spout, "Spout", "/spout", feed="/spout/name"),
-          lay.switch("ndi", ndi, "NDI", "/ndi"),
-          lay.switch("ndi720", small, "NDI 720p", "/ndi/720p")]
+    c.append(lay.switch("spout", (x0, 528, x1 - x0, 80), "Spout", "/spout", feed="/spout/name"))
     # Blackout: on its own, full width, apart from the other buttons (easy to hit by accident)
     c.append(lay.switch("blackout", (x0, 632, x1 - x0, 80), "BLACKOUT", "/blackout", size=22, color=RED))
     c.append(lay.label("hint", (x0, 724, x1 - x0, 60),
@@ -416,10 +413,7 @@ def phone():
     c += [lay.switch("output", out, "OUTPUT\nWINDOW", "/output", size=22),
           lay.switch("fullscreen", full, "FULL\nSCREEN", "/fullscreen", size=22)]
     c.append(lay.caption("cap_send", (x0, 680, 300, 26), "SEND"))
-    spout, ndi, small = row(710, 96, x0, x1, 3, GAP)
-    c += [lay.switch("spout", spout, "Spout", "/spout", size=22, feed="/spout/name"),
-          lay.switch("ndi", ndi, "NDI", "/ndi", size=22),
-          lay.switch("ndi720", small, "NDI\n720p", "/ndi/720p", size=22)]
+    c.append(lay.switch("spout", (x0, 710, x1 - x0, 96), "Spout", "/spout", size=22, feed="/spout/name"))
     # Blackout: on its own, full width, apart from the other buttons
     c.append(lay.switch("blackout", (x0, 846, x1 - x0, 120), "BLACKOUT", "/blackout", size=26, color=RED))
     pages = [page("CONTROL", c)]

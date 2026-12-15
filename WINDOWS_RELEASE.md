@@ -14,6 +14,9 @@ Check these by hand, because no Windows build has had them yet:
 - **The output window stays on top** (beta 4): the detached output window uses GLFW's FLOATING hint on Windows. **This has never been tested on Windows.** Detach the output and click GLim's window: the output should stay in front. Fullscreen, then Esc, should bring it back to floating, still in front.
 - **Fix for `o -= o;`** (beta 5, `glim/convert.py`): Shadertoy shaders that start with it had garbage pixels.
 - **Not on Windows:** two-finger swipes, and the Tk 9 scrolling fixes, are macOS only. Windows uses Python 3.13 with Tk 8.6 (3.10 until Pillow 13, which fixes its security alerts and needs 3.11).
+- **MIDI** (View › MIDI Learn, Ctrl+Alt+L; Settings › Input): GLim reads MIDI through WinMM. **Never tried on Windows.** With a controller plugged in, check it's listed, learn a knob onto a slider and a pad onto a button, and unplug and replug it.
+- **Live audio** (Settings › Input › Audio; View › Modulation, Ctrl+Alt+7; Audio menu): choose a microphone or VB-Cable, check the level bar moves, a shader with an audio input reacts, a Level row moves a parameter, and the beat line shows a tempo with music that has a beat. Windows asks nothing for the microphone the first time, unless it's turned off in Settings › Privacy. Sound from apps is macOS only: on Windows, use VB-Cable.
+- **Ableton Link** (Audio › Ableton Link, or the Modulation window): with Ableton Live (or another Link app) on the same network, turn Link on in both; Windows Firewall asks whether GLim may use the network (allow private networks). The Modulation window should show "1 Link app" and Live's tempo, and the beat should follow Live's.
 - **Packaging:** `requirements.txt` now pins most packages (PyInstaller 6.22.3, certifi, …). `GLim.spec` changed only in its Mac block.
 
 ## 1. Prerequisites (the laptop should already have them)
@@ -52,7 +55,7 @@ venv\Scripts\pip freeze > $env:TEMP\glim-win-freeze.txt
 
 **Pin the Windows versions.** `requirements.txt` says the Windows build "leaves a few unpinned until it's next made", and this is that build. From the freeze, pin with `; sys_platform == "win32"`:
 - `SpoutGL`;
-- anything Windows pulls in that isn't listed, such as numpy and pugixml-cython for cyndilib, and darkdetect.
+- anything Windows pulls in that isn't listed, such as cffi and pycparser for sounddevice, and darkdetect.
 
 Update the header's comment so it no longer says Windows is unpinned. Then rebuild the venv from the edited file to check that it installs. These pins are a repo change: commit them in step 10.
 
@@ -70,7 +73,7 @@ venv\Scripts\python tests\run_corpus.py --isf --dir original-shaders --expect OK
 
 Run `venv\Scripts\python src\main_gui.py` and go through the list in "What changed for Windows" above. Also:
 - play a few original shaders;
-- send over Spout and NDI, and check that Resolume or OBS sees **GLim**;
+- send over Spout, and check that Resolume or OBS sees **GLim**;
 - build one plugin and load it in Resolume.
 
 ## 6. Build
@@ -98,8 +101,10 @@ The log should have:
 - `ok=True validated=True`;
 - `built ...` (a `.dll`);
 - `sender Spout: ok`;
-- `sender NDI: ok`;
 - `osc: ok`;
+- `midi: ok (... inputs)`;
+- `audio: ok (PortAudio ..., ... inputs)`;
+- `link: ok`;
 - `updates: ok (... releases, newest 0.9.0-beta.5)`.
 
 There should be no `Traceback`. `updates: HTTP Error 403: rate limit exceeded` also shows that HTTPS works, but it shouldn't happen on a home connection.

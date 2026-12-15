@@ -25,7 +25,7 @@ body:
       options:
         - Building FFGL plugins for Resolume
         - Exporting ISF files (MadMapper, VDMX, …)
-        - Playing shaders live (fullscreen, Syphon, Spout, NDI)
+        - Playing shaders live (fullscreen, Syphon, Spout)
         - With TouchOSC or another OSC controller
         - Writing or editing my own shaders
         - Something else

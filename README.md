@@ -1,6 +1,6 @@
 # GLim
 
-GLim turns GLSL shaders (ISF, Shadertoy, GLSL Sandbox) into **FFGL 2 plugins** for Resolume 7.21.3+ and **ISF files** for MadMapper and other ISF hosts. It previews them live, gives every parameter a slider, and can send its output over Spout, Syphon or NDI, under OSC remote control.
+GLim turns GLSL shaders (ISF, Shadertoy, GLSL Sandbox) into **FFGL 2 plugins** for Resolume 7.21.3+ and **ISF files** for MadMapper and other ISF hosts. It previews them live, gives every parameter a slider, and can send its output over Spout or Syphon, under OSC or MIDI remote control, and follows live audio and Ableton Link.
 
 **Download:** the Windows and macOS (Apple Silicon and Intel) builds are on the [Releases](https://github.com/bzsqrl/GLim/releases) page. Each zip includes the user manual, 18 shaders to start with and the TouchOSC layouts. [USER_MANUAL.md](USER_MANUAL.md) covers installing and using GLim.
 
@@ -77,6 +77,11 @@ Drag and drop in the GUI uses `tkdnd`, which comes with the `tkinterdnd2` packag
 
 ## License
 
-GLim is released under the [MIT license](LICENSE.txt). The shaders in `original-shaders/` and the test shaders written for GLim are public domain (CC0). GLim includes the NDI® SDK runtime: its terms are at the top of `THIRD_PARTY_NOTICES.txt`, which `compile.py` writes into `dist/`. NDI® is a registered trademark of Vizrt NDI AB.
+GLim is released under the [GNU General Public License, version 3 or later](LICENSE.txt) (GPLv3+), so that it can include Ableton Link. Up to version 0.9.0-beta.5 it was MIT-licensed, and those releases stay so.
+
+- **What you make with GLim isn't GPL.** The FFGL plugin template (`templates/ffgl/`) and the code GLim writes into the plugins and ISF files you make are under the [MIT license](templates/ffgl/LICENSE.txt). A converted shader keeps its author's license.
+- The shaders in `original-shaders/` and the test shaders written for GLim are public domain (CC0).
+- The licenses of the software by others inside the app are in `THIRD_PARTY_NOTICES.txt`, which `compile.py` writes into `dist/`.
+- GLim no longer sends NDI: the NDI runtime's license can't be combined with the GPL.
 
 Questions, problems and suggestions: please [open an issue](https://github.com/bzsqrl/GLim/issues).

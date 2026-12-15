@@ -37,11 +37,21 @@ CONTROLS = {
     "restart": ("Restart", "button"), "next": ("Next Shader", "button"),
     "previous": ("Previous Shader", "button"), "random": ("Random Shader", "button"),
     "go": ("Go", "button"), "cue_next": ("Cue Next", "button"), "cue_previous": ("Cue Previous", "button"),
+    # Audio (the Audio menu's items, and Depth in the Modulation window; as Whorld's)
+    "mod_on": ("Audio Modulation", "switch"), "mod_depth": ("Modulation Depth", "value"),
+    "reset_one": ("Reset to 1.1", "button"),
+    "beat_back": ("Beat Back", "button"), "beat_forward": ("Beat Forward", "button"),
+    "bar_back": ("Bar Back", "button"), "bar_forward": ("Bar Forward", "button"),
+    "half_back": ("Half Beat Back", "button"), "half_forward": ("Half Beat Forward", "button"),
 }
+NUDGES = {"beat_back": -1, "beat_forward": 1, "bar_back": -4, "bar_forward": 4,
+          "half_back": -0.5, "half_forward": 0.5}
 # EditorPanel.do_action's actions that learn mode picks instead of doing
 ACTIONS = {("blackout",): "blackout", ("pause",): "pause", ("auto",): "auto", ("restart",): "restart",
            ("play", 1): "next", ("play", -1): "previous", ("random",): "random", ("go",): "go",
-           ("cue", 1): "cue_next", ("cue", -1): "cue_previous"}
+           ("cue", 1): "cue_next", ("cue", -1): "cue_previous",
+           ("mod_on",): "mod_on", ("reset_one",): "reset_one",
+           **{("nudge", b): k for k, b in NUDGES.items()}}
 
 
 def input_text(m):
@@ -157,11 +167,19 @@ class MidiRemote:
             if pressed:
                 ed.play_slot(_number(target))
         elif target in CONTROLS:
+            audio = ed.audio
             if CONTROLS[target][1] == "switch":
                 get, set_ = {"blackout": (lambda: ed.blacked_out, ed.set_blackout),
                              "pause": (lambda: not ed.playing, lambda on: ed.set_playing(not on)),
-                             "auto": (lambda: ed.auto, ed.set_auto)}[target]
+                             "auto": (lambda: ed.auto, ed.set_auto),
+                             "mod_on": (lambda: audio.on, audio.set_on)}[target]
                 self._switch(mp, kind, down, pressed, get, set_)
+            elif CONTROLS[target][1] == "value":
+                if (kind == "cc" or value) and target == "mod_depth":
+                    audio.set_depth(value / 127)
+            elif target == "reset_one" or target in NUDGES:
+                if pressed:
+                    audio.reset_to_one() if target == "reset_one" else audio.nudge(NUDGES[target])
             elif pressed:
                 {"restart": ed.restart, "next": lambda: ed.step_queue(1),
                  "previous": lambda: ed.step_queue(-1), "random": ed.play_random, "go": ed.go,

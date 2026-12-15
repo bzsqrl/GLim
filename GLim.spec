@@ -14,15 +14,6 @@ with open(os.path.join('glim', '__init__.py'), encoding='utf-8') as f:
     VERSION = re.search(r'__version__ = "([^"]+)"', f.read()).group(1)
 NUMBERS = tuple(int(n) for n in VERSION.split('-')[0].split('.'))
 
-# NDI output (Windows and macOS): cyndilib bundles the NDI runtime. Only the main
-# library is needed (not its DirectShow / UWP variants), plus the NDI license
-# files, which must ship with it. Its compiled modules import each other, which
-# PyInstaller can't see, hence collect_submodules.
-ndi_binaries = [b for b in collect_dynamic_libs('cyndilib')
-                if not any(v in os.path.basename(b[0]) for v in ('DirectShow', 'UWP'))]
-ndi_datas = collect_data_files('cyndilib', includes=['**/*icenses*.txt'])
-ndi_imports = collect_submodules('cyndilib') + collect_submodules('pugixml_cython')
-
 ffgl_sdk = [(os.path.join(root, f), os.path.relpath(root, '.'))
             for root, dirs, files in os.walk(os.path.join('boilerplates', 'ffgl'))
             if '.git' not in root and os.sep + 'build' not in root
@@ -54,17 +45,17 @@ else:
 a = Analysis(
     [os.path.join('src', 'main_gui.py')],
     pathex=['.', 'src'],
-    binaries=collect_dynamic_libs('glfw') + platform_binaries + ndi_binaries,
+    binaries=collect_dynamic_libs('glfw') + platform_binaries,
     datas=collect_data_files('customtkinter') + collect_data_files('tkinterdnd2') + [
         ('templates', 'templates'),
         ('assets/icon', 'assets/icon'),          # window icons (paths.icon_dir)
         ('original-shaders', 'original-shaders'),   # copied to Documents > GLim > Shaders (glim/folders.py)
-    ] + platform_datas + ndi_datas + ffgl_sdk,
-    hiddenimports=['glim', 'glfw', 'OpenGL.GL'] + platform_imports + ndi_imports,
+    ] + platform_datas + ffgl_sdk,
+    hiddenimports=['glim', 'glfw', 'OpenGL.GL', 'link'] + platform_imports,   # link: Ableton Link
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],                                 # numpy: cyndilib (NDI) needs it
+    excludes=[],                                 # numpy: live audio needs it
     noarchive=False,
     optimize=0,
 )
@@ -74,6 +65,15 @@ a.binaries = [b for b in a.binaries
               if not os.path.normpath(b[0]).startswith(os.path.join('OpenGL', 'DLLS'))]
 a.datas = [d for d in a.datas
            if not os.path.normpath(d[0]).startswith(os.path.join('OpenGL', 'DLLS'))]
+# sounddevice's wheel carries PortAudio for every Windows CPU, with and without
+# ASIO (Steinberg's SDK, under its own license); it loads the 64-bit one without
+# ASIO, so keep only that one (macOS: none; its library is universal).
+a.binaries = [b for b in a.binaries
+              if not (os.path.basename(b[0]).startswith('libportaudio') and b[0].endswith('.dll')
+                      and (MAC or os.path.basename(b[0]) != 'libportaudio64bit.dll'))]
+a.datas = [d for d in a.datas
+           if not (os.path.basename(d[0]).startswith('libportaudio') and d[0].endswith('.dll')
+                   and (MAC or os.path.basename(d[0]) != 'libportaudio64bit.dll'))]
 if MAC:
     # Replace everything under tkinterdnd2/tkdnd (its libraries for every OS) with
     # our two folders. After Analysis, not via datas: PyInstaller keeps only the
@@ -122,15 +122,23 @@ if MAC:
             'CFBundleShortVersionString': '.'.join(map(str, NUMBERS)),
             'CFBundleVersion': VERSION,
             'NSHighResolutionCapable': True,
-            # cyndilib's (NDI) wheels need macOS 13; everything else less. On older
-            # systems Finder says so instead of the app crashing.
+            # The oldest macOS GLim is built and tested for. On older systems
+            # Finder says so instead of the app crashing.
             'LSMinimumSystemVersion': '13.0',
-            # NDI finds and announces sources on the local network (Bonjour), which
+            # OSC remote control and Ableton Link use the local network, which
             # macOS only allows once the user grants Local Network access.
             'NSLocalNetworkUsageDescription':
-                'GLim sends its output over NDI to other apps and computers on your network, '
-                'and can be remote-controlled from them (OSC, e.g. TouchOSC).',
-            'NSBonjourServices': ['_ndi._tcp'],
+                'GLim can be remote-controlled from other devices on your network '
+                '(OSC, e.g. TouchOSC) and keeps time with other apps through Ableton Link.',
+            # Live audio (Settings > Input > Audio): macOS asks before any input
+            # device is read, not only microphones.
+            'NSMicrophoneUsageDescription':
+                'GLim listens to the audio input you choose, so shaders and audio '
+                'modulation can follow the sound. Nothing is recorded or sent anywhere.',
+            'NSAudioCaptureUsageDescription':
+                'GLim listens to the app you choose in Settings > Input > Audio (or to everything '
+                'the Mac plays), so shaders and audio modulation can follow the music. The sound '
+                'is analyzed as it arrives; nothing is recorded or sent anywhere.',
         },
     )
 else:

@@ -14,11 +14,16 @@ Addresses (all under /glim). Switches take 1 / 0 (no argument: toggle);
 buttons act on a message with no argument or with a value of 1 (not on the 0 a
 button sends when released):
 
-  /play  /auto  /output  /fullscreen  /spout  /ndi  /ndi/720p  /blackout   switches
+  /play  /auto  /output  /fullscreen  /spout  /blackout   switches
   /restart  /prev  /next  /auto/seconds/up  /auto/seconds/down   buttons
   /go  /cue/next  /cue/prev   buttons: Go plays the cued shader (as Return);
                            the cue moves (as → / ←); like Whorld's /w/cue/...
   /auto/seconds <s>        the slideshow time, in seconds
+  /mod/on                  Audio Modulation, a switch
+  /mod/depth <0..1>        Modulation Depth
+  /mod/downbeat  /mod/beatback  /mod/beatfwd  /mod/barback  /mod/barfwd
+  /mod/halfback  /mod/halffwd   buttons: Reset to 1.1 and the count's moves
+                           (as Whorld's /w/mod/...)
   /param/<n> <0..1>        parameter slot n (1..SLOTS), as a fader's 0..1
   /ping                    answered with /pong <text>
   /sync                    send the whole state again
@@ -51,7 +56,9 @@ CLIENT_TIMEOUT_S = 30.0
 ECHO_HOLD_S = 0.3           # don't send an address back to the client that's moving it
 AUTO_STEPS = (1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 45, 60, 90, 120, 180, 240, 300)
 
-SWITCHES = ("/play", "/auto", "/output", "/fullscreen", "/spout", "/ndi", "/ndi/720p", "/blackout")
+MOD_NUDGES = {"/mod/beatback": -1, "/mod/beatfwd": 1, "/mod/barback": -4, "/mod/barfwd": 4,
+              "/mod/halfback": -0.5, "/mod/halffwd": 0.5}
+SWITCHES = ("/play", "/auto", "/output", "/fullscreen", "/spout", "/blackout")
 
 
 def settings():
@@ -251,8 +258,6 @@ class OscRemote:
             {"/play": ed.set_playing, "/auto": ed.set_auto, "/output": ed.set_output_window,
              "/fullscreen": ed.set_fullscreen,
              "/spout": lambda on: ed.set_sending("spout", on),
-             "/ndi": lambda on: ed.set_sending("ndi", on),
-             "/ndi/720p": lambda on: ed.set_ndi_size("720p" if on else "1080p"),
              "/blackout": ed.set_blackout}[tail](on)
         elif tail in ("/restart", "/prev", "/next", "/go", "/cue/next", "/cue/prev"):
             if pressed:
@@ -261,6 +266,17 @@ class OscRemote:
                  "/cue/next": lambda: ed.cue_step(1), "/cue/prev": lambda: ed.cue_step(-1)}[tail]()
         elif tail == "/auto/seconds" and value is not None:
             ed.set_auto_seconds(value)
+        elif tail.startswith("/mod/") and ed.audio:
+            audio = ed.audio
+            if tail == "/mod/on":
+                audio.set_on((not audio.on) if value is None else value >= 0.5)
+            elif tail == "/mod/depth" and value is not None:
+                audio.set_depth(value)
+            elif tail == "/mod/downbeat":
+                if pressed:
+                    audio.reset_to_one()
+            elif tail in MOD_NUDGES and pressed:
+                audio.nudge(MOD_NUDGES[tail])
         elif tail in ("/auto/seconds/up", "/auto/seconds/down"):
             if pressed:
                 s = ed.auto_seconds
@@ -282,8 +298,7 @@ class OscRemote:
     def _switches(self):
         s = self.editor.remote_state()
         return {"/play": s["playing"], "/auto": s["auto"], "/output": s["output"],
-                "/fullscreen": s["fullscreen"], "/spout": s["spout"], "/ndi": s["ndi"],
-                "/ndi/720p": s["ndi_size"] == "720p", "/blackout": s["blackout"]}
+                "/fullscreen": s["fullscreen"], "/spout": s["spout"], "/blackout": s["blackout"]}
 
     def state(self):
         """Every feedback address and its current value."""

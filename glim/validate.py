@@ -289,6 +289,13 @@ class Previewer:
         self.width, self.height = width, height
         self.frame = 0
         self.values = {}            # param index -> live value (defaults otherwise)
+        # Live audio (Settings > Input > Audio): feed() gives the latest
+        # {"serial", "spectrum", "wave", "mod"} or None (the test spectrum stays);
+        # mod: param index -> {component (None for a single value): (offset, lo, hi, is_int)},
+        # audio modulation added to the values as the frame is drawn
+        self.feed = None
+        self.mod = {}
+        self._audio_serial = None
         self.phases = None          # ir.phases running totals, as the plugin keeps them
         self._phase_time = 0.0
         self.input_tex = list(ctx.test_input)
@@ -372,7 +379,44 @@ class Previewer:
         self.input_tex[index] = tex
 
     def value(self, i, p):
-        return self.values.get(i, p.default)
+        v = self.values.get(i, p.default)
+        m = self.mod.get(i)
+        if not m:
+            return v
+        if None in m:
+            off, lo, hi, is_int = m[None]
+            v = min(max(float(v) + off, lo), hi)
+            return int(round(v)) if is_int else v
+        v = list(v)
+        for c, (off, lo, hi, _i) in m.items():
+            if 0 <= c < len(v):
+                v[c] = min(max(float(v[c]) + off, lo), hi)
+        return v
+
+    def _take_feed(self):
+        """Live audio and modulation for this frame (see feed)."""
+        f = self.feed() if self.feed else None
+        self.mod = f["mod"] if f else {}
+        if not f or f["spectrum"] is None:
+            if self._audio_serial is not None:      # input off: the test spectrum again
+                self._audio_serial = None
+                for im in self.ir.images:
+                    if im.source == "audio" and im.name in self.img_tex:
+                        old = self.img_tex[im.name]
+                        self.img_tex[im.name] = self._audio_texture(im.rows)
+                        self.gl.glDeleteTextures([old])
+            return
+        if f["serial"] == self._audio_serial:
+            return
+        self._audio_serial = f["serial"]
+        gl = self.gl
+        for im in self.ir.images:
+            if im.source == "audio" and im.name in self.img_tex:
+                gl.glBindTexture(gl.GL_TEXTURE_2D, self.img_tex[im.name])
+                gl.glTexSubImage2D(gl.GL_TEXTURE_2D, 0, 0, 0, 512, 1, gl.GL_RED, gl.GL_FLOAT, f["spectrum"])
+                if im.rows > 1:
+                    gl.glTexSubImage2D(gl.GL_TEXTURE_2D, 0, 0, 1, 512, 1, gl.GL_RED, gl.GL_FLOAT, f["wave"])
+        gl.glBindTexture(gl.GL_TEXTURE_2D, 0)
 
     def _ensure_target(self, t, w, h):
         gl = self.gl
@@ -394,6 +438,7 @@ class Previewer:
     def render_frame(self, sim_time, dt):
         gl, ctx, ir = self.gl, self.ctx, self.ir
         width, height = self.width, self.height
+        self._take_feed()
         named = {p.name: _Live(p, self.value(i, p)) for i, p in enumerate(ir.params) if p.name}
         mouse = next(((i, p) for i, p in enumerate(ir.params) if p.kind == "mouse"), None)
         click = next(((i, p) for i, p in enumerate(ir.params) if p.kind == "mouseclick"), None)
@@ -1050,7 +1095,7 @@ class PictureOverlay:
     """The Info Overlay in the output window (EditorPanel, View > Show Info
     Overlay): a copy of the frame with a plate of text over it, for the window
     alone. The senders send the frame itself, so the overlay never reaches
-    Syphon, Spout or NDI. The plate is premultiplied RGBA, bottom row first.
+    Syphon or Spout. The plate is premultiplied RGBA, bottom row first.
     Inside gpu()."""
 
     _FS = """#version 410 core
@@ -1131,7 +1176,7 @@ void main() { glim_FragColor = texture(glim_Plate, (gl_FragCoord.xy - glim_Rect.
 
 class HeadlessView:
     """Stands in for an OutputView while frames are only sent to other apps
-    (FrameSender, NdiSender), with no window: the output loop keeps rendering
+    (FrameSender), with no window: the output loop keeps rendering
     without one, at the fastest sender's rate."""
 
     windowed = fullscreen = closed = False
@@ -1213,97 +1258,6 @@ class FrameSender:
             self._spout.releaseSender()
         else:
             self._syphon.stop()
-
-
-# NDI: network video (other computers too), on Windows and macOS. NDI® is a
-# registered trademark of Vizrt NDI AB.
-NDI_SIZES = {"1080p": (1920, 1080), "720p": (1280, 720)}
-NDI_FPS = 30
-
-
-class NdiSender:
-    """Publishes Previewer frames as the NDI source "<computer> (GLim)", at
-    NDI_FPS. NDI takes CPU memory, so each sent frame is flipped (NDI images are
-    top-down) and scaled on the GPU into the sender's own buffer, then read back
-    asynchronously into one of two pixel-pack buffers; the frame read back last
-    time is sent, so a send doesn't wait for the GPU. Frames in between are
-    skipped (the output loop draws at up to 60 fps). Create, send and close
-    inside gpu()."""
-
-    def __init__(self, size=NDI_SIZES["1080p"], name=SENDER_NAME, fps=NDI_FPS):
-        try:
-            from cyndilib.sender import Sender
-            from cyndilib.video_frame import VideoSendFrame
-            from cyndilib.wrapper.ndi_structs import FourCC
-        except ImportError as e:
-            raise RuntimeError(f"NDI needs the cyndilib package ({e})")
-        from fractions import Fraction
-        ctx = context()
-        gl = self.gl = ctx.gl
-        self.size, self.fps, self.name = tuple(size), fps, name
-        w, h = self.size
-        vf = VideoSendFrame()
-        vf.set_resolution(w, h)
-        vf.set_fourcc(FourCC.RGBA)
-        vf.set_frame_rate(Fraction(fps, 1))
-        # clock_video=False: the output loop does the pacing; sending never blocks it.
-        self._ndi = Sender(name, clock_video=False)
-        self._ndi.set_video_frame(vf)
-        self._ndi.open()
-        self._tex = ctx._texture(w, h, None)
-        self._fbo = gl.glGenFramebuffers(1)
-        gl.glBindFramebuffer(gl.GL_FRAMEBUFFER, self._fbo)
-        gl.glFramebufferTexture2D(gl.GL_FRAMEBUFFER, gl.GL_COLOR_ATTACHMENT0, gl.GL_TEXTURE_2D, self._tex, 0)
-        gl.glBindFramebuffer(gl.GL_FRAMEBUFFER, 0)
-        self._nbytes = w * h * 4
-        self._pbos = [int(b) for b in gl.glGenBuffers(2)]
-        for b in self._pbos:
-            gl.glBindBuffer(gl.GL_PIXEL_PACK_BUFFER, b)
-            gl.glBufferData(gl.GL_PIXEL_PACK_BUFFER, self._nbytes, None, gl.GL_STREAM_READ)
-        gl.glBindBuffer(gl.GL_PIXEL_PACK_BUFFER, 0)
-        self._next = 0                             # the buffer the next read-back goes into
-        self._pending = None                       # the buffer holding a read-back not yet sent
-        self._due = None                           # when the next frame is due
-
-    def send(self, pv):
-        """Called for every frame drawn; sends one every 1 / fps seconds."""
-        import time
-        import numpy as np
-        now = time.perf_counter()
-        interval = 1.0 / self.fps
-        # A frame a little early still counts (the loop's frames don't line up exactly).
-        if self._due is not None and now < self._due - interval / 4:
-            return
-        self._due = max(self._due + interval, now - interval) if self._due else now + interval
-        gl = self.gl
-        if self._pending is not None:              # read back a frame ago: it has arrived
-            gl.glBindBuffer(gl.GL_PIXEL_PACK_BUFFER, self._pbos[self._pending])
-            ptr = gl.glMapBufferRange(gl.GL_PIXEL_PACK_BUFFER, 0, self._nbytes, gl.GL_MAP_READ_BIT)
-            try:
-                if not ptr:
-                    raise RuntimeError("couldn't read the frame back from the GPU")
-                data = np.ctypeslib.as_array((ctypes.c_ubyte * self._nbytes).from_address(int(ptr)))
-                self._ndi.write_video_async(data)  # copies it into cyndilib's own buffer
-            finally:
-                gl.glUnmapBuffer(gl.GL_PIXEL_PACK_BUFFER)
-                gl.glBindBuffer(gl.GL_PIXEL_PACK_BUFFER, 0)
-        w, h = self.size
-        gl.glBindFramebuffer(gl.GL_READ_FRAMEBUFFER, pv.out_fbo)
-        gl.glBindFramebuffer(gl.GL_DRAW_FRAMEBUFFER, self._fbo)
-        gl.glBlitFramebuffer(0, 0, pv.width, pv.height, 0, h, w, 0, gl.GL_COLOR_BUFFER_BIT, gl.GL_LINEAR)
-        gl.glBindFramebuffer(gl.GL_READ_FRAMEBUFFER, self._fbo)
-        gl.glBindBuffer(gl.GL_PIXEL_PACK_BUFFER, self._pbos[self._next])
-        gl.glReadPixels(0, 0, w, h, gl.GL_RGBA, gl.GL_UNSIGNED_BYTE, ctypes.c_void_p(0))
-        gl.glBindBuffer(gl.GL_PIXEL_PACK_BUFFER, 0)
-        gl.glBindFramebuffer(gl.GL_FRAMEBUFFER, 0)
-        self._pending, self._next = self._next, 1 - self._next
-
-    def close(self):
-        gl = self.gl
-        self._ndi.close()
-        gl.glDeleteBuffers(2, self._pbos)
-        gl.glDeleteFramebuffers(1, [self._fbo])
-        gl.glDeleteTextures([self._tex])
 
 
 def _set_window_icon(glfw, win):
