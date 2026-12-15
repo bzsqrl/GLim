@@ -902,6 +902,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
             view.entryconfigure(1, state="normal" if others else "disabled",
                                 label="Move Full Screen to Next Display" if full else "Enter Full Screen on Other Display")
             view.entryconfigure(2, state="disabled" if full else "normal")
+            from glim import validate as V
             if not V.SENDER_KIND:
                 view.entryconfigure(f"{sender} Output", state="disabled")
         for m in (shader, view, audio_menu):
