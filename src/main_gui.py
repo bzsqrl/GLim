@@ -32,6 +32,7 @@ from osc_remote import OscRemote                                       # noqa: E
 from midi_remote import MidiRemote                                     # noqa: E402
 from audio_control import AudioControl                                 # noqa: E402
 import playlist as PL                                                  # noqa: E402
+import restart as RS                                                   # noqa: E402
 from settings_window import SettingsWindow                             # noqa: E402
 
 ctk_fixes.apply()       # before any widget exists: buttons that ignored some clicks
@@ -754,6 +755,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
             file.add_separator()
             file.add_command(label="Settings…", accelerator=A(","), command=self.show_settings)
             file.add_separator()
+            file.add_command(label=RS.RESTART_LABEL, command=self.restart_app)
             file.add_command(label="Exit", accelerator="Alt+F4", command=self.destroy)   # as the close button
         bar.add_cascade(label="File", menu=file)
 
@@ -900,8 +902,28 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         for m in (shader, view, audio_menu):
             m.configure(postcommand=refresh)
         tk.Tk.configure(self, menu=bar)
+        if mac:
+            self.after(100, self._add_restart_item)
+            # Tk gives another window (Settings, Modulation) a GLim menu of its
+            # own as it comes to the front: add the item there too
+            self.bind_all("<FocusIn>", lambda e: self.after(50, lambda: self._add_restart_item(1)),
+                          add="+")
         W.Tip.shown = ffprefs.load().get("tips", True)     # View > Show Tips on Hover (⌥⌘I)
         self._bind_menu_keys()
+
+    def _add_restart_item(self, tries=20):
+        """GLim > Restart GLim, above Quit GLim (macOS: once Tk has made the menu)."""
+        if not RS.add_mac_menu_item(lambda: self.after(0, self.restart_app)) and tries > 1:
+            self.after(250, lambda: self._add_restart_item(tries - 1))
+
+    def restart_app(self):
+        """GLim > Restart GLim: quit, and open GLim again as it was started."""
+        try:
+            RS.spawn_relauncher()
+        except OSError as e:
+            self.log(f"Couldn't restart GLim ({e}): quit and open it again.")
+            return
+        self.destroy()
 
     def _one_full_screen(self):
         """macOS: GLim's own full screen only, as Whorld's (the green button zooms),
