@@ -1,5 +1,5 @@
-# The versions GLim was last built and tested with (0.9.0-beta.6 on macOS;
-# Windows checks them with its beta 6 build). Windows builds use Python 3.13
+# The versions GLim was last built and tested with (0.9.0-beta.6 on macOS
+# and Windows). Windows builds use Python 3.13
 # (SpoutGL's newest), macOS 3.15.
 # Raise them on purpose, then test (tests/run_corpus.py, the self-test, the
 # app) before a release. On macOS, setup_mac_venv.sh installs these for both
@@ -29,3 +29,6 @@ pyinstaller==6.22.3     # packaging (compile.py, mac_release.sh)
 pyinstaller-hooks-contrib==2026.9
 pefile==2024.8.26; sys_platform == "win32"          # pyinstaller on Windows
 pywin32-ctypes==0.2.3; sys_platform == "win32"
+altgraph==0.17.5; sys_platform == "win32"
+packaging==26.4; sys_platform == "win32"
+setuptools==84.2.1; sys_platform == "win32"

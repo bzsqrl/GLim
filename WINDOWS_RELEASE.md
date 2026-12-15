@@ -31,7 +31,7 @@ Almost everything in beta 6 is new to Windows, and **none of it has been run on 
 
 ## 1. Prerequisites (the laptop should already have them)
 
-- **64-bit Python 3.13** (`py -3.13 --version`): GLim's Windows build uses 3.13, the newest SpoutGL 0.1.1 has wheels for. Install it from python.org if `py` doesn't list it.
+- **64-bit Python 3.13** (`py -3.13 --version`): GLim's Windows build uses 3.13, the newest SpoutGL 0.1.1 has wheels for. Install it from python.org, or `winget install --id Python.Python.3.13 -e --scope user`, if `py` doesn't list it (the installer still asks for an admin prompt, which may open behind other windows).
 - **Git**, and **GitHub CLI** (`gh auth status`) to upload to the release.
 - **CMake** and **Build Tools for Visual Studio** with "Desktop development with C++": the self-test builds a plugin.
 - A GPU with OpenGL 4.1.
