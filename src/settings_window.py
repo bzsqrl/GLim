@@ -25,6 +25,7 @@ from glim import updates as ffupdates
 TABS = ("General", "Appearance", "Input")
 WIDTH = 520
 STATUS_MS = 1000            # how often the OSC and MIDI status lines are refreshed
+APPLY_DELAY_MS = 120        # a theme change reaches GLim's windows this long after the last
 ALL_INPUTS = "All inputs"
 NO_AUDIO = "None"
 APPS_HEADING = "Sound from apps"           # a heading in the Input menu (choosing it does nothing)
@@ -206,6 +207,8 @@ class SettingsWindow(ctk.CTkToplevel):
         self.preview = tk.Canvas(page, width=WIDTH - 40, height=140, highlightthickness=0, bd=0,
                                  bg=T.PANEL)
         self.preview.pack(padx=16, pady=(10, 0))
+        self.lbl_theme_note = self._caption(page, "")      # Import's problems
+        self._apply_job = None
 
         self._section(page, "Accent")
         row = ctk.CTkFrame(page, fg_color="transparent")
@@ -235,7 +238,6 @@ class SettingsWindow(ctk.CTkToplevel):
         ctk.CTkButton(row, text="Export…", width=84, command=self._export).pack(side="left", padx=6)
         ctk.CTkButton(row, text="Show Themes Folder", command=self._show_themes
                       ).pack(side="left")
-        self.lbl_theme_note = self._caption(page, "")
         self._caption(page, "The theme is shared by the sqrl apps (GLim, Whorld): choosing one "
                             "here chooses it there too. System follows the light or dark mode "
                             "and accent colour of your computer.")
@@ -249,11 +251,17 @@ class SettingsWindow(ctk.CTkToplevel):
 
     def _set(self, key, value):
         self.choice[key] = value
-        themes.save_choice(self.choice)
-        self._show_choice()
+        self._saved()
 
     def _theme_chosen(self, name):
-        self._set("theme", name)
+        if name != self.choice["theme"]:
+            self._choose_theme(name)
+
+    def _choose_theme(self, name):
+        """A theme with its own accent and greys: a custom accent or tint from
+        before would cover the theme's colours (SQRL_THEMES.md)."""
+        self.choice.update(theme=name, accent=None, tint=None)
+        self._saved()
 
     def _show_choice(self):
         c = self.choice
@@ -266,11 +274,27 @@ class SettingsWindow(ctk.CTkToplevel):
         self.scale_tint.set(c["tint"] if c["tint"] is not None else 0)
         self._draw_swatches(col["accent"])
         self._draw_preview(mode, col)
-        running = (T.MODE, T.ACCENT, T.WINDOW)
-        self.lbl_theme_note.configure(
-            text="" if (mode, col["accent"], col["window"]) == running
-            else "GLim changes to this theme the next time it opens.",
-            text_color=T.AMBER_TEXT)
+        self.lbl_theme_note.configure(text="")
+
+    def _saved(self):
+        """The choice, saved for the suite: the preview at once, GLim (every
+        window) a moment after the last change, so dragging Background
+        recolours GLim once it settles rather than at every step."""
+        themes.save_choice(self.choice)
+        self._show_choice()
+        if self._apply_job:
+            self.after_cancel(self._apply_job)
+        self._apply_job = self.after(APPLY_DELAY_MS, self._apply)
+
+    def _apply(self):
+        self._apply_job = None
+        self.app.apply_theme()
+        self._show_choice()     # the preview and swatches: drawn in colours of their own
+
+    def theme_changed_elsewhere(self):
+        """The suite's choice changed in another app (Whorld) or by the system: show it."""
+        self.choice = themes.load_choice()
+        self._show_choice()
 
     def _draw_swatches(self, accent):
         cv = self.swatches
@@ -344,13 +368,12 @@ class SettingsWindow(ctk.CTkToplevel):
         mode, col = self._resolved()
         themes.save_theme(name, mode, col)
         self.choice.update(theme=name, accent=None, tint=None)
-        themes.save_choice(self.choice)
-        self._show_choice()
+        self._saved()
 
     def _delete_theme(self):
         name = self.choice["theme"]
         if themes.delete_theme(name):
-            self._set("theme", themes.DEFAULT)
+            self._choose_theme(themes.DEFAULT)
 
     def _import(self):
         path = ctk.filedialog.askopenfilename(parent=self, title="Import a theme",
@@ -363,7 +386,7 @@ class SettingsWindow(ctk.CTkToplevel):
             self.lbl_theme_note.configure(text="Not imported: " + "; ".join(problems[:3]) + ".",
                                           text_color=T.RED_TEXT)
             return
-        self._set("theme", name)
+        self._choose_theme(name)
 
     def _export(self):
         name = self.choice["theme"]

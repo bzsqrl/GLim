@@ -934,6 +934,11 @@ class EditorPanel(ctk.CTkFrame):
             self.btn_blackout.configure(fg_color=fg, hover_color=hover,
                                         image=self._eye_images["shut" if on else "open"])
 
+    def _retheme(self):
+        """A new theme (live_theme): the Blackout eye is drawn in the text colour."""
+        self._eye_images = {kind: _eye_image(kind) for kind in ("open", "shut")}
+        self.btn_blackout.configure(image=self._eye_images["shut" if self._blackout[0] else "open"])
+
     def toggle_blackout(self):
         self.set_blackout(not self._blackout[0])
 

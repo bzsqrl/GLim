@@ -4,7 +4,9 @@ One family of dark surfaces, from the window to a button; one accent, for the
 main actions and for toggles that are on; and green / amber / red only where
 they mean done / busy or warning / error. apply() patches CustomTkinter's theme,
 so its widgets take these colours without being told; call it once the app
-window exists (fonts need it) and before any other widget is made."""
+window exists (fonts need it) and before any other widget is made, and again
+after reload()."""
+import os
 import re
 import sys
 from tkinter import font as tkfont
@@ -14,44 +16,122 @@ import customtkinter as ctk
 from glim import themes
 
 # The colours come from the sqrl theme the user chose (glim/themes.py; the same
-# for every app of the suite), read once at startup: fast_widgets copies some of
-# them when it's imported. Changing theme takes effect at the next launch.
-MODE, _C = themes.current()          # "dark" or "light", {role: "#rrggbb"}
+# for every app of the suite). reload() takes a new choice while GLim runs;
+# live_theme.py then recolours what's on screen, by swapping each old colour
+# for the new one of the same role. For that, every role's colour is kept
+# distinct (_distinct), from the others and from the colours GLim uses on its
+# own (FIXED), so a colour on screen always says which role it plays.
+FIXED = {"#000000"}                  # the picture's black
 
-# Surfaces, from the back to the front.
-WINDOW = _C["window"]
-INSET = _C["inset"]          # code box, parameter list, queue list, text fields
-PANEL = _C["panel"]          # the editor panel and the build log
-ROW = _C["row"]              # one parameter's row
-BUTTON = _C["control"]       # a secondary button
-BUTTON_HOVER = _C["control_hover"]
-LINE = _C["line"]            # panel outlines, dividers, the GPU bar's track
-BORDER = _C["border"]        # text fields, the slider track
-BORDER_STRONG = _C["border_strong"]
-SELECTED = _C["selection"]   # a selected queue row: the accent over INSET
-TAB_SELECTED = _C["border_strong"]   # the Queue / Studio button of the tab showing
 
-# Text.
-FG = _C["text"]
-DIM = _C["text_dim"]         # secondary text, section labels
-TAG = _C["text_tag"]         # a parameter's type
-MUTED = _C["text_muted"]     # disabled
-LOG = _C["text_log"]         # build log lines that are neither good nor bad news
+def _nudge(c, used):
+    """c moved by the least step that isn't in used (invisible: one level of one channel)."""
+    r, g, b = (int(c[i:i + 2], 16) for i in (1, 3, 5))
+    for step in range(1, 64):
+        for dr, dg, db in ((0, 0, step), (0, 0, -step), (step, 0, 0), (-step, 0, 0),
+                           (0, step, 0), (0, -step, 0)):
+            v = "#%02x%02x%02x" % (min(255, max(0, r + dr)), min(255, max(0, g + dg)),
+                                   min(255, max(0, b + db)))
+            if v not in used:
+                return v
+    return c
 
-# Colour with a meaning.
-ACCENT = _C["accent"]
-ACCENT_HOVER = _C["accent_hover"]
-ACCENT_ACTIVE = _C["accent_active"]   # a slider handle under the pointer
-ON_ACCENT = _C["on_accent"]  # text and marks on the accent
-GREEN = _C["good"]
-AMBER = _C["warning"]
-RED = _C["error"]
-RED_HOVER = _C["error_hover"]
-GREEN_TEXT = _C["good_text"]
-AMBER_TEXT = _C["warning_text"]
-RED_TEXT = _C["error_text"]
-FOCUS = _C["focus"]          # the slider the keys go to
-MODULATION = _C["modulation"]
+
+def _distinct(colours):
+    """The same colours, each role's its own (FIXED and the others' nudged away)."""
+    used, out = set(FIXED), {}
+    for role in themes.ROLES:
+        v = colours[role].lower()
+        if v in used:
+            v = _nudge(v, used)
+        used.add(v)
+        out[role] = v
+    return out
+
+
+def _take(mode, colours):
+    """Set the module's colour names from a theme's roles."""
+    global MODE, _C, WINDOW, INSET, PANEL, ROW, BUTTON, BUTTON_HOVER, LINE, BORDER, \
+        BORDER_STRONG, SELECTED, TAB_SELECTED, FG, DIM, TAG, MUTED, LOG, ACCENT, \
+        ACCENT_HOVER, ACCENT_ACTIVE, ON_ACCENT, GREEN, AMBER, RED, RED_HOVER, GREEN_TEXT, \
+        AMBER_TEXT, RED_TEXT, FOCUS, MODULATION
+    MODE, _C = mode, _distinct(colours)
+    c = _C
+    # Surfaces, from the back to the front.
+    WINDOW = c["window"]
+    INSET = c["inset"]          # code box, parameter list, queue list, text fields
+    PANEL = c["panel"]          # the editor panel and the build log
+    ROW = c["row"]              # one parameter's row
+    BUTTON = c["control"]       # a secondary button
+    BUTTON_HOVER = c["control_hover"]
+    LINE = c["line"]            # panel outlines, dividers, the GPU bar's track
+    BORDER = c["border"]        # text fields, the slider track
+    BORDER_STRONG = c["border_strong"]
+    SELECTED = c["selection"]   # a selected queue row: the accent over INSET
+    TAB_SELECTED = c["border_strong"]   # the Queue / Studio button of the tab showing
+
+    # Text.
+    FG = c["text"]
+    DIM = c["text_dim"]         # secondary text, section labels
+    TAG = c["text_tag"]         # a parameter's type
+    MUTED = c["text_muted"]     # disabled
+    LOG = c["text_log"]         # build log lines that are neither good nor bad news
+
+    # Colour with a meaning.
+    ACCENT = c["accent"]
+    ACCENT_HOVER = c["accent_hover"]
+    ACCENT_ACTIVE = c["accent_active"]   # a slider handle under the pointer
+    ON_ACCENT = c["on_accent"]  # text and marks on the accent
+    GREEN = c["good"]
+    AMBER = c["warning"]
+    RED = c["error"]
+    RED_HOVER = c["error_hover"]
+    GREEN_TEXT = c["good_text"]
+    AMBER_TEXT = c["warning_text"]
+    RED_TEXT = c["error_text"]
+    FOCUS = c["focus"]          # the slider the keys go to
+    MODULATION = c["modulation"]
+
+
+_take(*themes.current())             # "dark" or "light", {role: "#rrggbb"}
+_seen = None                         # what the theme was read from (source_key())
+
+
+def source_key():
+    """What decides the theme: the choice file and the Themes folder as they
+    are on disk, and the system's look if the theme follows it. Cheap enough
+    to check every second."""
+    def mtime(p):
+        try:
+            return os.stat(p).st_mtime_ns
+        except OSError:
+            return None
+    key = (mtime(themes._appearance_path()), mtime(themes.themes_dir()))
+    if themes.load_choice()["theme"] == themes.SYSTEM:
+        key += themes.system_appearance()
+    return key
+
+
+def reload():
+    """Take the theme as chosen now. {old colour: new colour} for each role that
+    changed (empty if none did); live_theme.restyle puts it on screen."""
+    global _seen
+    _seen = source_key()
+    old = dict(_C)
+    _take(*themes.current())
+    return {old[role]: _C[role] for role in themes.ROLES if old[role] != _C[role]}
+
+
+def changed_on_disk():
+    """True when the choice, the theme files or the system's look moved since
+    the last reload (another app of the suite, or System following macOS)."""
+    global _seen
+    key = source_key()
+    if _seen is None:
+        _seen = key
+        return False
+    return key != _seen
+
 
 # Fonts: the first family installed, per platform (set by apply()).
 _UI_FAMILIES = {"win32": ("Segoe UI Variable Text", "Segoe UI"),

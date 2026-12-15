@@ -80,13 +80,7 @@ class LearnView:
     def refresh(self):
         """Tint, badges and click catching as learn mode and the mappings are now."""
         if not self.active:
-            for w in list(self._saved) + list(self._badges) + list(self._tagged):
-                self._forget(w)
-            for tree in self._trees:
-                self._untint_tree(tree)
-            if self._job:
-                self.root.after_cancel(self._job)
-                self._job = None
+            self.clear()
             return
         picked = self.remote.picked
         for w, target in list(self._widgets.items()):
@@ -97,6 +91,17 @@ class LearnView:
             self._tint_tree(tree, picked)
         if not self._job:                   # the queue lists change under us: keep them tinted
             self._job = self.root.after(500, self._again)
+
+    def clear(self):
+        """No tints, badges or click catching (learn mode off, or a new theme
+        coming: the tints are blends of the accent, put back after it)."""
+        for w in list(self._saved) + list(self._badges) + list(self._tagged):
+            self._forget(w)
+        for tree in self._trees:
+            self._untint_tree(tree)
+        if self._job:
+            self.root.after_cancel(self._job)
+            self._job = None
 
     def _again(self):
         self._job = None

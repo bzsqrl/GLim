@@ -409,7 +409,9 @@ def system_appearance():
             # (NSApp), ask it; before, the user's setting (AppleInterfaceStyle is
             # "Dark" while dark, also under Auto).
             app = AppKit.NSApp()
-            if app is not None:
+            # once GLim gives the app the theme's look (theme._mac_appearance),
+            # the app's appearance is that, not the system's: read the setting
+            if app is not None and app.appearance() is None:
                 name = app.effectiveAppearance().bestMatchFromAppearancesWithNames_(
                     [AppKit.NSAppearanceNameAqua, AppKit.NSAppearanceNameDarkAqua])
                 mode = "dark" if name == AppKit.NSAppearanceNameDarkAqua else "light"

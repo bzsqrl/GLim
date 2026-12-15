@@ -17,6 +17,8 @@ It holds:
   - `tint`: `0` to `1`, how much colour the greys carry, in the accent's hue (0 neutral); `null` keeps the theme's own greys.
 - `Themes/*.json`: the user's own themes.
 
+Choosing another theme (picking it, importing it, or deleting the one chosen) sets `accent` and `tint` back to `null`, so the theme shows its own colours; the user sets them again on top. Save As keeps the colours seen, accent and tint included, in the new theme's file, then sets them to `null` too.
+
 An app writes `appearance.json` whole, through a temporary file and a rename, and reads it at launch. Changing it in one app changes the others at their next launch (or at once, if they watch the file).
 
 ## A theme file

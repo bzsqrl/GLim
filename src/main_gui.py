@@ -33,6 +33,7 @@ from midi_remote import MidiRemote                                     # noqa: E
 from audio_control import AudioControl                                 # noqa: E402
 import playlist as PL                                                  # noqa: E402
 import restart as RS                                                   # noqa: E402
+import live_theme                                                      # noqa: E402
 from settings_window import SettingsWindow                             # noqa: E402
 
 ctk_fixes.apply()       # before any widget exists: buttons that ignored some clicks
@@ -84,6 +85,7 @@ STATUS_ERROR    = ("✗",  T.RED_TEXT)
 
 VALID_EXTENSIONS = fffolders.SHADER_EXTENSIONS
 PLAYLIST_TICK_MS = 500  # the Queue's heading and the remembered Queue follow it this often
+THEME_WATCH_MS = 1000   # a theme chosen in Whorld, or System following the computer, shows this soon
 RECENT_PLAYLISTS = 10   # File > Playlist > Open Recent
 LOG_MAX_LINES = 5000    # older build-log lines are dropped so long batches stay fast
 
@@ -230,6 +232,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         # and the first plays in Studio (glim/folders.py).
         self.after(60, self._load_startup_folder)
         self.after(PLAYLIST_TICK_MS, self._playlist_tick)
+        self.after(THEME_WATCH_MS, self._theme_watch)
         # Garbage collection runs on this thread only. Left automatic, it runs on
         # whichever thread is allocating, e.g. the output render thread while it holds
         # the GPU lock. Collected Tk objects (fonts and variables from replaced
@@ -910,6 +913,36 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
                           add="+")
         W.Tip.shown = ffprefs.load().get("tips", True)     # View > Show Tips on Hover (⌥⌘I)
         self._bind_menu_keys()
+
+    def apply_theme(self):
+        """Show the theme as chosen now, at once, as Whorld does: from Settings,
+        from Whorld (the choice is shared), or System following the computer."""
+        learn = self.editor.learn
+        if learn.active:
+            learn.clear()                   # its tints are blends of the old accent
+        mapping = T.reload()
+        if mapping:
+            T.apply(self)                   # CustomTkinter's defaults, the menus' light or dark
+            count, took = live_theme.restyle(self, mapping)
+            for w in live_theme.widgets(self):
+                if isinstance(w, (tk.Tk, tk.Toplevel)):
+                    T.colour_title_bar(w)
+            print(f"GLim: theme applied to {count} widgets in {took * 1000:.0f} ms")
+        if learn.active:
+            learn.refresh()
+        return mapping
+
+    def _theme_watch(self):
+        try:
+            if T.changed_on_disk():
+                self.apply_theme()
+                from settings_window import SettingsWindow
+                win = SettingsWindow._open
+                if win is not None and win.winfo_exists():
+                    win.theme_changed_elsewhere()
+        except Exception as e:              # a theme is cosmetic: never stop the watch
+            print(f"GLim: theme not applied ({e})")
+        self.after(THEME_WATCH_MS, self._theme_watch)
 
     def _add_restart_item(self, tries=20):
         """GLim > Restart GLim, above Quit GLim (macOS: once Tk has made the menu)."""
