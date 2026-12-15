@@ -249,10 +249,17 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         when run from source on macOS)."""
         d = ffpaths.icon_dir()
         try:
-            if sys.platform == "win32":
-                self.iconbitmap(default=os.path.join(d, "GLim.ico"))
-            self._icon_photos = [tk.PhotoImage(file=os.path.join(d, "png", f"glim_{s}.png"))
-                                 for s in (16, 32, 48, 64, 128, 256)]
+            if sys.platform == "darwin":
+                # Tk makes this the Dock and Cmd-Tab icon, drawn from one
+                # picture: the built app's GLim.icns is sharper, so leave it.
+                if getattr(sys, "frozen", False):
+                    return
+                self._icon_photos = [tk.PhotoImage(file=os.path.join(d, "GLim.png"))]
+            else:
+                if sys.platform == "win32":
+                    self.iconbitmap(default=os.path.join(d, "GLim.ico"))
+                self._icon_photos = [tk.PhotoImage(file=os.path.join(d, "png", f"glim_{s}.png"))
+                                     for s in (16, 32, 48, 64, 128, 256)]
             self.iconphoto(True, *self._icon_photos)
         except Exception as e:          # icons are cosmetic; never block startup
             print(f"GLim: window icon not set ({e})")
