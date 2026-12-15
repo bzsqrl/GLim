@@ -61,9 +61,13 @@ class SettingsWindow(ctk.CTkToplevel):
         self.tabs = ctk.CTkSegmentedButton(self, values=list(TABS), command=self.select,
                                            font=T.ui(13, "bold"))
         self.tabs.pack(pady=(14, 6))
+        # The pages scroll when one is taller than the screen leaves room for
+        # (Input, on a 1080p screen at 125%); the scrollbar shows only then
+        self.body = ctk.CTkScrollableFrame(self, fg_color=T.WINDOW, corner_radius=0, border_width=0)
+        self.body.pack(fill="both", expand=True)
         self.pages = {}
         for name in TABS:
-            page = ctk.CTkFrame(self, width=WIDTH, border_width=1)
+            page = ctk.CTkFrame(self.body, width=WIDTH, border_width=1)
             self.pages[name] = page
         self._build_general(self.pages["General"])
         self._build_appearance(self.pages["Appearance"])
@@ -77,7 +81,7 @@ class SettingsWindow(ctk.CTkToplevel):
 
         self.update_idletasks()             # near the top of GLim's window, centred
         x = app.winfo_rootx() + (app.winfo_width() - self.winfo_reqwidth()) // 2
-        y = app.winfo_rooty() + 80
+        y = min(app.winfo_rooty() + 80, self.winfo_screenheight() - self.winfo_reqheight() - 80)
         self.geometry(f"+{max(0, x)}+{max(0, y)}")
         self.after(10, lambda: T.colour_title_bar(self))
         self._status_job = None
@@ -91,6 +95,31 @@ class SettingsWindow(ctk.CTkToplevel):
         self.pages[name].pack(fill="both", expand=True, padx=16, pady=(4, 16))
         for n, button in self.tabs._buttons_dict.items():         # as the Queue / Studio tabs
             button.configure(text_color=T.FG if n == name else T.DIM)
+        self._fit()
+
+    def _fit(self):
+        """Size the scrolling area to the page, up to what the screen has room
+        for, and keep the window on the screen."""
+        self.update_idletasks()
+        s = ctk.ScalingTracker.get_widget_scaling(self)
+        page = self.pages[SettingsWindow._last_tab]
+        need_w = page.winfo_reqwidth() + round(32 * s)
+        need_h = page.winfo_reqheight() + round(20 * s)
+        screen_h = self.winfo_screenheight()
+        room = screen_h - self.tabs.winfo_reqheight() - round(150 * s)   # title bar, taskbar, margins
+        bar = self.body._scrollbar
+        if need_h > room:
+            bar.grid()
+        else:
+            bar.grid_remove()
+        self.body.configure(width=need_w / s, height=min(need_h, room) / s)
+        self.update_idletasks()
+        self.body._parent_canvas.yview_moveto(0)
+        if self.winfo_viewable():           # moved up if its bottom would be off the screen
+            bottom = screen_h - round(60 * s)
+            y = self.winfo_rooty()
+            if y + self.winfo_reqheight() > bottom:
+                self.geometry(f"+{self.winfo_x()}+{max(0, bottom - self.winfo_reqheight())}")
 
     def close(self):
         SettingsWindow._open = None
@@ -116,7 +145,7 @@ class SettingsWindow(ctk.CTkToplevel):
     def _end(self, page):
         """Close a page: room under its last line, and the same width for
         every tab, so the window doesn't change width as tabs switch."""
-        tk.Frame(page, width=WIDTH - 40, height=14, bg=T.PANEL, highlightthickness=0).pack(padx=20)
+        tk.Frame(page, width=WIDTH - 40, height=14, bg=T.PANEL, highlightthickness=0).pack(padx=20, pady=(0, 3))   # clear of the border
 
     # ── General ──────────────────────────────────────────────────────────────
 
