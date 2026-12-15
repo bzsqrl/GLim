@@ -15,7 +15,6 @@ Almost everything in beta 6 is new to Windows, and **none of it has been run on 
 - **Settings** (**Ctrl+,**, File › Settings…, or Settings at the Log heading): tabs General, Appearance, Input.
 - **OSC on ports 8010 and 8011** (were 8000 and 8001), set in Settings › Input. Windows Firewall asks again: allow private networks. Check TouchOSC with the layouts in `touchosc\`.
 - **Themes** (Settings › Appearance): Night, Day, Graphite, Graphite Light, Midnight Blue, Ember, Neon, High Contrast and System. A new theme must show **at once** in every open window, with nothing left in the old colours (open Settings, Modulation and MIDI Learn too). The title bar should turn light or dark with the theme (DwmSetWindowAttribute). **System** follows Windows' light or dark mode (Settings › Personalization › Colors) within a second or two. Choosing a theme resets the accent and Background to its own. The shared theme file is in `%APPDATA%\sqrl` (there's no Whorld on Windows to share it with).
-- **File › Restart GLim**, just above Exit: GLim quits and opens again with the same Queue. It uses PowerShell (`Wait-Process`, then `Start-Process`) and has **never been tried on Windows**. Try it from source and from the exe, from a folder whose path has a space in it.
 - **Playlists** (File › Playlist: Ctrl+Shift+N, Ctrl+Shift+O, Ctrl+Alt+S, Ctrl+Alt+Shift+S): save the Queue, open it again, **Open Recent**, the **(edited)** mark. Saved in Documents › GLim › Playlists. Check that a playlist saved on a Mac (paths with `/`) opens on Windows, if one is to hand.
 - **Documents › GLim**: Shaders (the 18 shaders, copied at the first launch) and Exports. GLim starts by playing the Shaders folder. Try the first launch with a new Windows user, or move `%APPDATA%\GLim` and `Documents\GLim` aside and back afterwards.
 - **Crossfade** between playlist shaders (Settings › General, 1 second at first), on the picture and in the output window.
@@ -118,7 +117,7 @@ The log should have:
 
 There should be no `Traceback`. `updates: HTTP Error 403: rate limit exceeded` also shows that HTTPS works, but it shouldn't happen on a home connection.
 
-Then double-click `dist\GLim.exe`. Check the title bar says 0.9.0-beta.6, play a shader, detach the output window, switch theme, and use **File › Restart GLim** once from the exe.
+Then double-click `dist\GLim.exe`. Check the title bar says 0.9.0-beta.6, play a shader, detach the output window, and switch theme.
 
 **Update check from an older version:** `$env:GLIM_UPDATE_TEST_VERSION = "0.9.0-beta.5"; venv\Scripts\python src\main_gui.py` should offer beta 6 and show its "What's new" section. Clear the variable afterwards with `Remove-Item Env:GLIM_UPDATE_TEST_VERSION`.
 
