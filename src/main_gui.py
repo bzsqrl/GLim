@@ -399,15 +399,17 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         box.grid_rowconfigure(0, weight=1)
 
         scale = ctk.ScalingTracker.get_widget_scaling(box)
+        # Tk's font sizes are points: pixels here (negative), scaled as CustomTkinter's,
+        # or on Windows (1 pt = 1.67 px at 125%) the lists' text outgrows the rest
         style = ttk.Style(self)
         style.theme_use("clam")      # the native Windows/macOS themes ignore these colours
         style.configure("Queue.Treeview", background=T.INSET, fieldbackground=T.INSET,
                         foreground=T.FG, bordercolor=T.INSET, borderwidth=0,
-                        rowheight=int(28 * scale), font=(T.UI_FAMILY, 12))
+                        rowheight=int(28 * scale), font=(T.UI_FAMILY, -round(12 * scale)))
         style.map("Queue.Treeview", background=[("selected", T.SELECTED)],
                   foreground=[("selected", T.FG)])
         style.configure("Queue.Treeview.Heading", background=T.PANEL, foreground=T.DIM,
-                        bordercolor=T.INSET, relief="flat", font=(T.UI_FAMILY, 11, "bold"))
+                        bordercolor=T.INSET, relief="flat", font=(T.UI_FAMILY, -round(11 * scale), "bold"))
         style.map("Queue.Treeview.Heading", background=[("active", T.ROW)])
         style.layout("Queue.Treeview", [("Treeview.treearea", {"sticky": "nsew"})])
 
@@ -2355,6 +2357,15 @@ if __name__ == "__main__":
         try:
             import ctypes
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("GLim.GLim")
+        except Exception:
+            pass
+        # Per-monitor DPI aware before Tk starts, as CustomTkinter does for a CTk
+        # window (ours is TkinterDnD's, so it doesn't). Otherwise GLFW makes the
+        # process aware at its first context, after Tk has measured the menu bar
+        # and fonts unscaled: on a 125% screen the menu bar came out short, its
+        # names cut off, and the text small.
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(2)
         except Exception:
             pass
     error_log.start()
