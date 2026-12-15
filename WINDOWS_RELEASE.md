@@ -2,7 +2,7 @@
 
 How to make the Windows build of a GLim release on the Windows laptop, and add it to the GitHub release that the Mac side already published. Written for beta 6. A person or Claude Code on the laptop can follow it: commands are for PowerShell, run from the repository folder.
 
-**State on 2026-12-15:** `v0.9.0-beta.6` is published as a pre-release with the Mac zip and, as a stopgap, the **beta 5** Windows zip (`GLim-0.9.0-beta.5-windows.zip`). The release notes say that a Windows build of beta 6 will follow. Windows users are offered beta 6 by the update check already, and find beta 5 there.
+**State on 2026-12-15:** done. `v0.9.0-beta.6` has both zips; the Windows one was built from main at `e249fba` (the tag plus Windows fixes: DPI awareness, Settings scrolling, the menus' NameError, the crossfade's flicker with an output on, and Restart GLim removed). The release notes say so, and that OSC, MIDI and Link weren't tried by hand on Windows. The Mac's next release picks these up from main; check there that the GLim menu is right without Restart and that Settings looks the same.
 
 ## What changed for Windows since beta 5
 
