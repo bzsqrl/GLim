@@ -31,6 +31,7 @@ import theme as T                                                      # noqa: E
 from osc_remote import OscRemote                                       # noqa: E402
 from midi_remote import MidiRemote                                     # noqa: E402
 from audio_control import AudioControl                                 # noqa: E402
+import playlist as PL                                                  # noqa: E402
 from settings_window import SettingsWindow                             # noqa: E402
 
 ctk_fixes.apply()       # before any widget exists: buttons that ignored some clicks
@@ -81,6 +82,8 @@ STATUS_DONE     = ("✓",  T.GREEN_TEXT)
 STATUS_ERROR    = ("✗",  T.RED_TEXT)
 
 VALID_EXTENSIONS = fffolders.SHADER_EXTENSIONS
+PLAYLIST_TICK_MS = 500  # the Queue's heading and the remembered Queue follow it this often
+RECENT_PLAYLISTS = 10   # File > Playlist > Open Recent
 LOG_MAX_LINES = 5000    # older build-log lines are dropped so long batches stay fast
 
 
@@ -168,6 +171,10 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         self.minsize(860, 540)
 
         self._queue: list[QueueItem] = []
+        self.playlist_path = None           # the Queue's playlist file (File > Playlist), or None
+        self._playlist_saved = ((), None)   # the Queue as last opened or saved (edited when it differs)
+        self._playlist_seen = None
+        self._playlist_restored = False     # the launch's restore done: remember changes from now
         self._building = False
         self._cancel_event = threading.Event()
         self._gpu_cache = {}                      # GPU measurements, shared with the editor
@@ -221,6 +228,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         # launch; then every shader in the startup folder goes into the Queue
         # and the first plays in Studio (glim/folders.py).
         self.after(60, self._load_startup_folder)
+        self.after(PLAYLIST_TICK_MS, self._playlist_tick)
         # Garbage collection runs on this thread only. Left automatic, it runs on
         # whichever thread is allocating, e.g. the output render thread while it holds
         # the GPU lock. Collected Tk objects (fonts and variables from replaced
@@ -348,6 +356,13 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
                       command=self._clear_completed).pack(side="left", padx=(0, 6))
         ctk.CTkButton(toolbar, text="Clear All", width=90,
                       command=self._clear_queue).pack(side="left", padx=(0, 20))
+        self.lbl_playlist = ctk.CTkLabel(toolbar, text="", text_color=T.DIM, anchor="w")
+        self.lbl_playlist.pack(side="left")
+        W.tip(self.lbl_playlist, lambda: (
+            f"The playlist: {self.playlist_path}" if self.playlist_path else
+            "The Queue isn't saved as a playlist yet") +
+            f". File › Playlist saves it ({W.keys(chr(0x2325) + chr(0x2318) + 'S')}) and opens others "
+            f"({W.keys(chr(0x21e7) + chr(0x2318) + 'O')}); GLim reopens it at launch.")
 
         self.btn_export_isf_queue = ctk.CTkButton(
             toolbar, text="Export ISF", width=110,
@@ -708,6 +723,17 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         file.add_separator()
         file.add_command(label="Add Shaders to Queue…", command=self._add_files_dialog)
         file.add_command(label="Add Folder to Queue…", command=self._add_folder_dialog)
+        # the Queue's files, as Whorld's File > Playlist (same keys)
+        pl = tk.Menu(file, tearoff=0)
+        pl.add_command(label="New Playlist", accelerator=A("N", shift=True), command=self.new_playlist)
+        pl.add_command(label="Open Playlist…", accelerator=A("O", shift=True), command=self.open_playlist)
+        self._recent_menu = tk.Menu(pl, tearoff=0, postcommand=self._fill_recent_playlists)
+        pl.add_cascade(label="Open Recent", menu=self._recent_menu)
+        pl.add_separator()
+        pl.add_command(label="Save Playlist", accelerator=A("S", opt=True), command=self.save_playlist)
+        pl.add_command(label="Save Playlist As…", accelerator=A("S", opt=True, shift=True),
+                       command=self.save_playlist_as)
+        file.add_cascade(label="Playlist", menu=pl)
         file.add_separator()
         plugin_ext = ".bundle" if mac else ".dll"
         file.add_command(label=f"Build FFGL Plugin ({plugin_ext})", command=self._build_single)
@@ -893,6 +919,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         def run(fn):
             return lambda e: (fn(), "break")[1]
         keys = [(f"<{mod}-o>", self.open_file), (f"<{mod}-s>", ed.save), (f"<{mod}-S>", self.save_file),
+                (f"<{mod}-N>", self.new_playlist), (f"<{mod}-O>", self.open_playlist),   # File > Playlist
                 (f"<{mod}-apostrophe>", lambda: ed.do_action(("mod_on",))),   # Audio Modulation
                 (f"<{mod}-F>", ed.fullscreen_other), (f"<{mod}-Return>", self._analyze_single),
                 # ⌥⌘B: Tk on macOS names the key by what Option makes of it (∫)
@@ -915,6 +942,13 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
                         return "break"
             self.bind_all("<KeyPress>", tips_key, add="+")
 
+            # ⌥⌘S / ⌥⇧⌘S: Save Playlist (As…), by key code (S is 1): ⌥ makes ß
+            def playlist_key(e):
+                if e.keycode >> 24 == 1 and e.state & 0x18 == 0x18 and not e.state & 0x4:
+                    (self.save_playlist_as if e.state & 0x1 else self.save_playlist)()
+                    return "break"
+            self.bind_all("<KeyPress>", playlist_key, add="+")
+
             # The beat keys (Audio menu, as Whorld's): ⌘\ Reset to 1.1, ⌘[ / ⌘]
             # a beat, with ⇧ a bar, with ⌥ half a beat. By key code ([ 33, ] 30,
             # \ 42), since ⇧ and ⌥ change the characters
@@ -936,6 +970,8 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
             self.bind_all("<KeyPress>", beat_key, add="+")
         else:
             keys.append(("<Control-Alt-i>", self.toggle_tips))
+            keys.append(("<Control-Alt-s>", self.save_playlist))
+            keys.append(("<Control-Alt-S>", self.save_playlist_as))
             keys.append(("<Control-Alt-l>", self.toggle_midi_learn))
             keys.append(("<Control-Alt-Key-7>", self.show_modulation))
             keys.append(("<Control-backslash>", lambda: ed.do_action(("reset_one",))))
@@ -1263,6 +1299,10 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         """At launch: every shader in the startup folder into the Queue, and the
         first playing in Studio (the output stays closed until opened)."""
         fffolders.setup(self.log)
+        if self._restore_playlist():        # the playlist (or unsaved Queue) of the last session
+            self._show_view(PERFORM)
+            self._enter_studio(force=True)
+            return
         folder = fffolders.startup_folder()
         chosen = fffolders.chosen_startup_folder()
         if chosen and os.path.normcase(chosen) != os.path.normcase(folder):
@@ -1272,10 +1312,221 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         if not files:
             self.log(f"No shaders in {fffolders.display(folder)}: put some there, or add them "
                      "to the Queue (Add Folder... makes a folder the one loaded at launch).")
+            self._playlist_saved = self._playlist_state()
             return
         self._add_paths(files)
+        self._playlist_saved = self._playlist_state()       # untitled, as loaded: not edited
         self._show_view(PERFORM)
         self._enter_studio(force=True)
+
+    # -----------------------------------------------------------------------
+    # Playlists (File > Playlist, as Whorld's; src/playlist.py): the Queue as a
+    # file. The Queue, the playlist's path and whether it's edited are kept in
+    # prefs.json "playlist" as they change, so the next launch (or one after a
+    # crash) has them back: quitting doesn't ask to save.
+    # -----------------------------------------------------------------------
+    def _playlist_state(self):
+        return (tuple(i.path for i in self._queue), self.editor.auto_seconds)
+
+    @property
+    def playlist_modified(self):
+        return self._playlist_state() != self._playlist_saved
+
+    def playlist_title(self):
+        return PL.title(self.playlist_path)
+
+    def _playlist_tick(self):
+        """Twice a second: the Queue's heading and the remembered session follow
+        the Queue (any change: added, removed, sorted, cleared, Auto Advance)."""
+        try:
+            state = (self._playlist_state(), self.playlist_path, self._playlist_saved)
+            if state != self._playlist_seen:
+                self._playlist_seen = state
+                self._show_playlist_title()
+                if self._playlist_restored:     # not before the launch's own restore
+                    self._remember_playlist()
+        finally:
+            self.after(PLAYLIST_TICK_MS, self._playlist_tick)
+
+    def _show_playlist_title(self):
+        t = self.playlist_title() + (" (edited)" if self.playlist_modified and
+                                     (self.playlist_path or self._queue) else "")
+        if hasattr(self, "lbl_playlist"):
+            self.lbl_playlist.configure(text=t)
+        if hasattr(self, "perform_list"):
+            self.perform_list.heading("name", text=t)
+
+    def _remember_playlist(self):
+        data = ffprefs.load()
+        shaders, auto = self._playlist_state()
+        data["playlist"] = {"path": self.playlist_path, "shaders": list(shaders), "auto_seconds": auto,
+                            "modified": self.playlist_modified}
+        try:
+            ffprefs.save(data)
+        except OSError as e:
+            self.log(f"Couldn't remember the Queue: {e}")
+
+    def _restore_playlist(self):
+        """At launch: the last session's playlist from its file (if unchanged
+        since saved), else the Queue as it was. False if there's none."""
+        self._playlist_restored = True
+        s = ffprefs.load().get("playlist")
+        if not isinstance(s, dict):
+            return False
+        path = s.get("path") if isinstance(s.get("path"), str) else None
+        if path and not s.get("modified") and os.path.isfile(path):
+            return self._open_playlist_file(path, quiet=True)
+        shaders = [p for p in s.get("shaders") or [] if isinstance(p, str) and os.path.isfile(p)]
+        if not shaders:
+            return False
+        self._add_paths(shaders)
+        auto = s.get("auto_seconds")
+        if isinstance(auto, (int, float)) and auto > 0:
+            self.editor.set_auto_seconds(auto)
+        self.playlist_path = path if path and os.path.isfile(path) else None
+        self._playlist_saved = None         # edited (since saved, or never saved)
+        if self.playlist_path:
+            try:
+                found, _missing, a = PL.read(self.playlist_path, fffolders.folder(fffolders.SHADERS))
+                self._playlist_saved = (tuple(found), a or self.editor.auto_seconds)
+            except PL.PlaylistError:
+                pass
+        self.log(f"Queue from the last session: {self.playlist_title()}"
+                 + (" (edited)" if self.playlist_modified else ""))
+        return True
+
+    def _confirm_discard_playlist(self):
+        """Before New or Open: save an edited playlist? False to stop."""
+        if not self.playlist_modified or not (self._queue or self.playlist_path):
+            return True
+        from tkinter import messagebox
+        answer = messagebox.askyesnocancel(
+            "Save Playlist",
+            f"Do you want to save the changes you made to the playlist \"{self.playlist_title()}\"?",
+            detail="Yes saves it, No lets the changes go.", parent=self)
+        if answer is None:
+            return False
+        return self.save_playlist() if answer else True
+
+    def new_playlist(self):
+        """File > Playlist > New Playlist (⇧⌘N): an empty Queue, untitled."""
+        if not self._confirm_discard_playlist():
+            return
+        self._remove_items(list(self._queue))
+        self.playlist_path = None
+        self._playlist_saved = self._playlist_state()
+        self.log("New playlist: add shaders to the Queue.")
+
+    def open_playlist(self, path=None):
+        """File > Playlist > Open Playlist… (⇧⌘O), Open Recent, or a playlist dropped."""
+        if not self._confirm_discard_playlist():
+            return
+        if not path:
+            path = ctk.filedialog.askopenfilename(
+                parent=self, title="Open Playlist", initialdir=self._playlist_dir(),
+                filetypes=[("GLim Playlist", f"*{PL.EXT}"), ("All Files", "*.*")])
+            if not path:
+                return
+        self._open_playlist_file(path)
+
+    def _open_playlist_file(self, path, quiet=False):
+        try:
+            found, missing, auto = PL.read(path, fffolders.folder(fffolders.SHADERS))
+        except PL.PlaylistError as e:
+            if quiet:
+                self.log(f"Couldn't open the playlist {os.path.basename(path)}: {e}")
+            else:
+                from tkinter import messagebox
+                messagebox.showerror("Open Playlist", f"{os.path.basename(path)}: {e}", parent=self)
+            return False
+        self._remove_items(list(self._queue))
+        self._add_paths(found)
+        if auto:
+            self.editor.set_auto_seconds(auto)
+        self.playlist_path = os.path.abspath(path)
+        self._playlist_saved = self._playlist_state()
+        self._add_recent_playlist(self.playlist_path)
+        self.log(f"Playlist {self.playlist_title()}: {len(found)} shader(s)."
+                 + (f" Not found: {', '.join(missing)}." if missing else ""))
+        if missing and not quiet:
+            from tkinter import messagebox
+            messagebox.showwarning(
+                "Open Playlist", f"{len(missing)} of the playlist's shaders weren't found:",
+                detail="\n".join(missing[:12]) + ("\n…" if len(missing) > 12 else "")
+                + "\n\nGLim looked where they were, beside the playlist, and in Documents › GLim › Shaders.",
+                parent=self)
+        return True
+
+    def save_playlist(self):
+        """File > Playlist > Save Playlist (⌥⌘S): to its file, or Save As for a new one."""
+        if not self.playlist_path:
+            return self.save_playlist_as()
+        return self._write_playlist(self.playlist_path)
+
+    def save_playlist_as(self):
+        """File > Playlist > Save Playlist As… (⌥⇧⌘S)."""
+        path = ctk.filedialog.asksaveasfilename(
+            parent=self, title="Save Playlist", initialdir=self._playlist_dir(make=True),
+            initialfile=self.playlist_title() + PL.EXT, defaultextension=PL.EXT,
+            filetypes=[("GLim Playlist", f"*{PL.EXT}")])
+        if not path:
+            return False
+        return self._write_playlist(path)
+
+    def _write_playlist(self, path):
+        shaders, auto = self._playlist_state()
+        try:
+            PL.write(path, shaders, auto)
+        except OSError as e:
+            from tkinter import messagebox
+            messagebox.showerror("Save Playlist", f"Couldn't save {os.path.basename(path)}: {e}", parent=self)
+            return False
+        self.playlist_path = os.path.abspath(path)
+        self._playlist_saved = (shaders, auto)
+        self._add_recent_playlist(self.playlist_path)
+        self.log(f"Playlist saved: {os.path.basename(path)} ({len(shaders)} shader(s)).")
+        return True
+
+    def _playlist_dir(self, make=False):
+        """Where the dialogs start: the open playlist's folder, else Documents › GLim › Playlists."""
+        if self.playlist_path:
+            return os.path.dirname(self.playlist_path)
+        d = os.path.join(fffolders.root(), PL.FOLDER)
+        if make:
+            try:
+                os.makedirs(d, exist_ok=True)
+            except OSError:
+                return fffolders.root()
+        return d if os.path.isdir(d) else fffolders.root()
+
+    def _add_recent_playlist(self, path):
+        data = ffprefs.load()
+        recent = [p for p in data.get("recent_playlists") or [] if isinstance(p, str) and p != path]
+        data["recent_playlists"] = [path] + recent[:RECENT_PLAYLISTS - 1]
+        try:
+            ffprefs.save(data)
+        except OSError:
+            pass
+
+    def _fill_recent_playlists(self):
+        m = self._recent_menu
+        m.delete(0, "end")
+        recent = [p for p in ffprefs.load().get("recent_playlists") or [] if isinstance(p, str)]
+        for p in recent:
+            m.add_command(label=PL.title(p), command=lambda p=p: self.open_playlist(p),
+                          state="normal" if os.path.isfile(p) else "disabled")
+        if recent:
+            m.add_separator()
+        m.add_command(label="Clear Menu", state="normal" if recent else "disabled",
+                      command=self._clear_recent_playlists)
+
+    def _clear_recent_playlists(self):
+        data = ffprefs.load()
+        data["recent_playlists"] = []
+        try:
+            ffprefs.save(data)
+        except OSError:
+            pass
 
     def _on_drop(self, event):
         """Handle drag-and-drop onto the queue area."""
@@ -1284,6 +1535,10 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         import re
         paths = re.findall(r'\{([^}]+)\}|(\S+)', raw)
         flat = [p[0] or p[1] for p in paths]
+        lists = [p for p in flat if p.lower().endswith(PL.EXT)]
+        if lists:                           # a playlist dropped: open it (the first)
+            self.after(0, lambda: self.open_playlist(lists[0]))
+            return
         all_files = []
         for p in flat:
             if os.path.isdir(p):

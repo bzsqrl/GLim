@@ -16,6 +16,7 @@ the other's name and key. CC0: copy freely.
 | Pause / Step | Stop the picture's time / move it on one frame | Pause: Space (Whorld), ⇧Space (GLim) |
 | Auto Advance | Play the playlist's next item every so many seconds; ▶, ■ while on | Whorld ⌥⌘L, GLim ⇧⌘P |
 | Next / Previous | The playlist's next or previous item, at once | ⌘↓ / ⌘↑ |
+| Playlist | File › Playlist: New Playlist, Open Playlist…, Open Recent, Save Playlist, Save Playlist As… (GLim's Queue, saved) | ⇧⌘N, ⇧⌘O, ⌥⌘S, ⌥⇧⌘S |
 | Cue / Go | Choose the next item without playing it (▷), then play it | ⌥↓ ⌥↑ / Return |
 | Detach | The picture in a window of its own, for a projector; again to put it back | ⌘D; double-click the picture |
 | Enter Full Screen | The picture full screen | ⌘F; ⇧⌘F on another display; Esc returns |
