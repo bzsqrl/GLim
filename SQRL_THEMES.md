@@ -11,8 +11,8 @@ The suite's folder sits beside each app's own settings folder:
 
 It holds:
 
-- `appearance.json`: the choice, for every app: `{"theme": "GLim Night", "accent": null, "tint": null}`
-  - `theme`: a built-in theme's name, `"System"`, or the `name` of a file in `Themes/`. An unknown name means the default, GLim Night.
+- `appearance.json`: the choice, for every app: `{"theme": "Night", "accent": null, "tint": null}`
+  - `theme`: a built-in theme's name, `"System"`, or the `name` of a file in `Themes/`. An unknown name means the default, Night. The names `"GLim Night"` and `"GLim Day"` (before 2026-12) mean Night and Day.
   - `accent`: `"#rrggbb"` replaces the theme's accent (its hover and pressed shades and the selection follow), or `null`.
   - `tint`: `0` to `1`, how much colour the greys carry, in the accent's hue (0 neutral); `null` keeps the theme's own greys.
 - `Themes/*.json`: the user's own themes.
@@ -65,10 +65,14 @@ The picture is never themed: its background stays black.
 
 | Name | Mode | Look |
 |---|---|---|
-| GLim Night | dark | navy greys, indigo accent (GLim's look; the default) |
-| GLim Day | light | the same, light |
+| Night | dark | navy greys, indigo accent (GLim's look; the default) |
+| Day | light | the same, light |
 | Graphite | dark | neutral greys, blue accent (macOS's dark look, as Whorld's) |
 | Graphite Light | light | the same, light |
+| Midnight Blue | dark | deep navy, cyan accent |
+| Ember | dark | warm charcoal, orange accent |
+| Neon | dark | near-black violet, hot pink accent, cyan modulation |
+| High Contrast | dark | black, white text, bright borders, yellow accent: for dark rooms and easy reading |
 | System | either | Graphite or Graphite Light by the system's mode, with the system's accent colour |
 
 Their colours are in `BUILT_IN` in `glim/themes.py`. Apps of the suite carry the same values. A built-in theme's name can't be used for a theme file.
@@ -76,5 +80,5 @@ Their colours are in `BUILT_IN` in `glim/themes.py`. Apps of the suite carry the
 ## Rules for apps
 
 - Read colours by role, never a colour of one's own, so every theme works, light ones included. Text on the accent uses `on_accent`.
-- Check a new theme for legibility: `text` on `window`, `row` and `control` at least 4.5:1, `text_dim` on `panel` at least 3.5:1 (WCAG contrast).
+- Check a new theme for legibility: `text` on `window`, `row`, `control` and `border_strong` (GLim's selected tab) at least 4.5:1, `text_dim` on `panel` at least 3.5:1 (WCAG contrast).
 - Keep the same names in each app's Settings › Appearance: Theme, Save As…, Delete, Accent, Background (Neutral … Tinted), Theme's (back to the theme's own), Import…, Export…, Show Themes Folder.
