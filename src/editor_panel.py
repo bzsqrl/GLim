@@ -167,6 +167,38 @@ def _eye_image(kind, size=16):
     return ctk.CTkImage(light_image=im, dark_image=im, size=(size, size))
 
 
+def _send_image(on, size=16):
+    """The Syphon / Spout button's icon. On macOS, Syphon's logo simplified for
+    the Perform Bar, as Whorld's (SyphonGlyph): a rim, a ring broken into four
+    arcs at the diagonals, and the lens (keep the proportions the same in both
+    apps). On Windows, Spout: a dot with waves each side. In the accent's text
+    colour while sending, on the lit button."""
+    from PIL import ImageDraw
+    s = size * 4
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    fg = T.ON_ACCENT if on else T.FG
+    c = s / 2
+
+    def ring(r, w, a0=0, a1=360):
+        d.arc((c - r - w / 2, c - r - w / 2, c + r + w / 2, c + r + w / 2), a0, a1,
+              fill=fg, width=int(round(w)))
+    if sys.platform == "darwin":
+        ring(s * 0.445, s * 0.08)                       # the rim
+        for mid in (45, 135, 225, 315):                 # four arcs, gaps at top, bottom and sides
+            ring(s * 0.29, s * 0.12, mid - 30, mid + 30)
+        r = s * 0.13
+        d.ellipse((c - r, c - r, c + r, c + r), fill=fg)    # the lens
+    else:                                               # Spout, not Syphon: a dot sending both ways
+        r = s * 0.1
+        d.ellipse((c - r, c - r, c + r, c + r), fill=fg)
+        for rad in (s * 0.28, s * 0.46):
+            ring(rad, max(2, s // 14), -40, 40)
+            ring(rad, max(2, s // 14), 140, 220)
+    im = im.resize((size * 2, size * 2), Image.LANCZOS)
+    return ctk.CTkImage(light_image=im, dark_image=im, size=(size, size))
+
+
 def _tk_bg(widget):
     """The colour a CustomTkinter frame actually shows (for plain Tk children)."""
     return tk.Frame.cget(widget, "bg")
@@ -296,7 +328,7 @@ class EditorPanel(ctk.CTkFrame):
         extras.pack(fill="x")
         # GPU load of the loaded shader (see "GPU load" below).
         W.frame(extras, bg=T.LINE, height=1).pack(fill="x", padx=8, pady=(12, 0))
-        gpu_row = ctk.CTkFrame(extras, fg_color="transparent")
+        self.gpu_row = gpu_row = ctk.CTkFrame(extras, fg_color="transparent")   # the app adds Analyze
         gpu_row.pack(fill="x", padx=8, pady=(8, 0))
         bg = _tk_bg(gpu_row)
         T.section(gpu_row, "GPU").pack(side="left")
@@ -322,8 +354,7 @@ class EditorPanel(ctk.CTkFrame):
         hdr.pack(fill="x", padx=8, pady=(8, 0))
         T.section(hdr, "Parameters").pack(side="left")
         self._params_buttons = [
-            ctk.CTkButton(hdr, text="Save Settings", width=110, fg_color=T.ACCENT, hover_color=T.ACCENT_HOVER,
-                          command=self.save),
+            ctk.CTkButton(hdr, text="Save Settings", width=110, command=self.save),
             ctk.CTkButton(hdr, text="Reset", width=60, command=self.reset_settings),
             ctk.CTkButton(hdr, text="Edit", width=50, command=self.toggle_param_edit)]
         for b, text in zip(self._params_buttons, (
@@ -391,13 +422,15 @@ class EditorPanel(ctk.CTkFrame):
         right.pack(side="right")
         self.send_buttons = {}
         if V.SENDER_KIND:
+            # Syphon's logo, simplified, as Whorld's; named in the tip
+            self._send_images = {on: _send_image(on) for on in (False, True)}
             self.send_buttons["spout"] = ctk.CTkButton(
-                right, text=self._send_label("spout"), width=60, height=28,
+                right, text="", image=self._send_images[False], **small,
                 command=toggle_command(lambda: self.toggle_sending("spout")))
             self.send_buttons["spout"].pack(side="left", padx=(0, 6))
             out = "Syphon" if sys.platform == "darwin" else "Spout"
             W.tip(self.send_buttons["spout"],
-                  f"{out} output on or off: the picture for other apps on this computer, at 1920 × 1080 "
+                  f"{out}: output on or off, the picture for other apps on this computer, at 1920 × 1080 "
                   f"(View › {out} Output).")
         # ⧉ (a window over a window): the output window; ⛶: fullscreen.
         self.btn_output = ctk.CTkButton(right, text="⧉", **small, command=toggle_command(self.open_output_window))
@@ -453,8 +486,10 @@ class EditorPanel(ctk.CTkFrame):
         # The place in the playlist: 12 / 18 (click 12: previous, 18: next), and the cue
         place = ctk.CTkFrame(inner, fg_color="transparent")
         place.pack(side="right", padx=(0, 10))
-        self.lbl_cue = ctk.CTkLabel(place, text="", font=T.ui(12), text_color=T.DIM)
-        self.lbl_cue.pack(side="right", padx=(6, 0))
+        # The cue (▷ 7): a button that plays it, as Go (Return); shown only with a cue
+        self.btn_cue = ctk.CTkButton(place, text="", width=44, height=24, font=T.ui(12), command=self.go)
+        W.tip(self.btn_cue, lambda: f"Cued next: {self._cue_text() or 'none'}. Click to play it "
+                                    "(Shader › Cue › Go, Return).")
         self.lbl_place_all = ctk.CTkLabel(place, text="0", font=T.mono(13), cursor="hand2")
         self.lbl_place_all.pack(side="right")
         ctk.CTkLabel(place, text=" / ", font=T.mono(13), text_color=T.DIM).pack(side="right")
@@ -474,7 +509,8 @@ class EditorPanel(ctk.CTkFrame):
         # What MIDI Learn can pick here (the rest through the Shader menu and its keys)
         for w, target in ((self.btn_blackout, "blackout"), (self.btn_play, "pause"),
                           (self.btn_restart, "restart"), (self.btn_auto, "auto"),
-                          (self.lbl_place_cur, "previous"), (self.lbl_place_all, "next")):
+                          (self.lbl_place_cur, "previous"), (self.lbl_place_all, "next"),
+                          (self.btn_cue, "go")):
             self.learn.register(w, target)
 
     def _place_bar(self):
@@ -940,9 +976,13 @@ class EditorPanel(ctk.CTkFrame):
                                         image=self._eye_images["shut" if on else "open"])
 
     def _retheme(self):
-        """A new theme (live_theme): the Blackout eye is drawn in the text colour."""
+        """A new theme (live_theme): the Blackout eye and the Syphon / Spout icon are
+        drawn in the theme's colours."""
         self._eye_images = {kind: _eye_image(kind) for kind in ("open", "shut")}
         self.btn_blackout.configure(image=self._eye_images["shut" if self._blackout[0] else "open"])
+        if "spout" in self.send_buttons:        # the Syphon / Spout icon too
+            self._send_images = {on: _send_image(on) for on in (False, True)}
+            self._show_send_state("spout")
 
     def toggle_blackout(self):
         self.set_blackout(not self._blackout[0])
@@ -1167,7 +1207,7 @@ class EditorPanel(ctk.CTkFrame):
         btn = self.send_buttons.get(kind)
         if btn:
             fg, hover = (T.ACCENT, T.ACCENT_HOVER) if self.send_on[kind] else self._output_btn_colors
-            btn.configure(fg_color=fg, hover_color=hover)
+            btn.configure(fg_color=fg, hover_color=hover, image=self._send_images[bool(self.send_on[kind])])
 
     def _close_sender(self, kind):
         """Stop one sender on the running output. True if there was one."""
@@ -1523,8 +1563,12 @@ class EditorPanel(ctk.CTkFrame):
         if place != (self.lbl_place_cur.cget("text"), self.lbl_place_all.cget("text")):
             self.lbl_place_cur.configure(text=place[0])
             self.lbl_place_all.configure(text=place[1])
-        if cue != self.lbl_cue.cget("text"):
-            self.lbl_cue.configure(text=cue)
+        if cue != self.btn_cue.cget("text"):
+            self.btn_cue.configure(text=cue)
+            if not cue:
+                self.btn_cue.pack_forget()
+            elif not self.btn_cue.winfo_manager():
+                self.btn_cue.pack(side="right", padx=(8, 0), before=self.lbl_place_all)
         if (cur, cued) != self._marks:
             self._marks = (cur, cued)
             if self.on_marks:
@@ -2025,7 +2069,7 @@ class EditorPanel(ctk.CTkFrame):
         if hit:
             self._show_gpu(hit, "measured")
         else:
-            self._show_gpu(None, "not measured · Analyze, or Live to measure continuously")
+            self._show_gpu(None, "not measured")
 
     def _values(self):
         return dict(self.previewer.values) if self.previewer else None

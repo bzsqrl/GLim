@@ -136,6 +136,38 @@ def _disk_icon(size=16):
     return ctk.CTkImage(light_image=img, dark_image=img, size=(size, size))
 
 
+def _gear_icon(size=16):
+    """A gear for the Settings button, drawn at 4x and scaled down."""
+    import math
+    from PIL import Image, ImageDraw
+    s = 64
+    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    c, r_out, r_body, r_hole = s / 2, 30, 22, 9
+    for i in range(8):                                                   # teeth
+        a = i * math.pi / 4
+        pts = []
+        for da, r in ((-0.22, r_body - 2), (-0.15, r_out), (0.15, r_out), (0.22, r_body - 2)):
+            pts.append((c + r * math.cos(a + da), c + r * math.sin(a + da)))
+        d.polygon(pts, fill=T.FG)
+    d.ellipse((c - r_body, c - r_body, c + r_body, c + r_body), fill=T.FG)
+    d.ellipse((c - r_hole, c - r_hole, c + r_hole, c + r_hole), fill=(0, 0, 0, 0))
+    img = img.resize((size * 2, size * 2), Image.LANCZOS)
+    return ctk.CTkImage(light_image=img, dark_image=img, size=(size, size))
+
+
+class _IconButton(ctk.CTkButton):
+    """A button showing an icon drawn in the theme's text colour, drawn again
+    when the theme changes (live_theme calls _retheme)."""
+
+    def __init__(self, master, draw, **kw):
+        self._icon = draw          # (not _draw: CustomTkinter's own drawing method)
+        super().__init__(master, text="", image=draw(), **kw)
+
+    def _retheme(self):
+        self.configure(image=self._icon())
+
+
 # ---------------------------------------------------------------------------
 # Small data class for queue items
 # ---------------------------------------------------------------------------
@@ -213,7 +245,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         threading.excepthook = self._thread_exception
         swipe.install(self)                  # two-finger swipes on sliders (macOS)
         # Update checks (glim/updates.py): once a day, a few seconds after the
-        # window is up; Check for Updates (Log row, GLim menu on macOS) any time.
+        # window is up; Check for Updates (GLim menu on macOS, Help on Windows) any time.
         self._update_checking = False
         self._update_pending = None          # found while performing fullscreen
         self._gpu_name = ""                  # the GPU line, for Report a Bug
@@ -321,19 +353,9 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         self.frame_log = frame_log = ctk.CTkFrame(self, border_width=1)
         frame_log.grid(row=2, column=0, padx=20, pady=(0, 14), sticky="ew")
         frame_log.grid_columnconfigure(0, weight=1)
+        # Just the messages: Report a Bug, Request a Feature, Check for Updates and
+        # Settings are in the menus (Settings also in Studio's tools row).
         T.section(frame_log, "Log", anchor="w").grid(row=0, column=0, padx=14, pady=(6, 0), sticky="w")
-        links = ctk.CTkFrame(frame_log, fg_color="transparent")
-        links.grid(row=0, column=0, padx=10, pady=(6, 0), sticky="e")
-
-        def link(text, command):
-            b = ctk.CTkButton(links, text=text, width=0, height=22, font=T.ui(11), fg_color="transparent",
-                              text_color=T.DIM, hover_color=T.BUTTON_HOVER, command=command)
-            b.pack(side="left", padx=(4, 0))
-            return b
-        link("Report a Bug", lambda: self.report("bug_report.yml"))
-        link("Request a Feature", lambda: self.report("feature_request.yml"))
-        self.btn_updates = link("Check for Updates", lambda: self.check_for_updates(manual=True))
-        link("Settings", self.show_settings)
         self.textbox_log = ctk.CTkTextbox(frame_log, font=T.mono(12), fg_color=T.PANEL,
                                           text_color=T.LOG, height=110)
         self.textbox_log.grid(row=1, column=0, padx=8, pady=(0, 8), sticky="ew")
@@ -365,7 +387,12 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         ctk.CTkButton(toolbar, text="Clear Completed", width=120,
                       command=self._clear_completed).pack(side="left", padx=(0, 6))
         ctk.CTkButton(toolbar, text="Clear All", width=90,
-                      command=self._clear_queue).pack(side="left", padx=(0, 20))
+                      command=self._clear_queue).pack(side="left", padx=(0, 6))
+        # Analyze measures; Build FFGL and Export ISF, on the right, make files.
+        self.btn_measure_gpu = ctk.CTkButton(
+            toolbar, text="Analyze", width=80,
+            command=toggle_command(self._start_measure_gpu))     # Measure / Stop
+        self.btn_measure_gpu.pack(side="left", padx=(0, 20))
         self.lbl_playlist = ctk.CTkLabel(toolbar, text="", text_color=T.DIM, anchor="w")
         self.lbl_playlist.pack(side="left")
         W.tip(self.lbl_playlist, lambda: (
@@ -381,14 +408,8 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
 
         self.btn_build_queue = ctk.CTkButton(
             toolbar, text="▶  Build FFGL", width=110,
-            fg_color=T.ACCENT, hover_color=T.ACCENT_HOVER,
             command=toggle_command(self._start_build_queue))     # Build / Cancel
         self.btn_build_queue.pack(side="right")
-
-        self.btn_measure_gpu = ctk.CTkButton(
-            toolbar, text="Analyze", width=80,
-            command=toggle_command(self._start_measure_gpu))     # Measure / Stop
-        self.btn_measure_gpu.pack(side="right", padx=(0, 6))
 
         # Queue list: a native Treeview only draws the visible rows, so it stays
         # fast with thousands of files (one widget per row did not).
@@ -499,33 +520,27 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
                             command=self.open_file),
               f"Open a shader (File › Open Shader…, {K('⌘O')}). Or drop one on the window."
               ).pack(side="left", padx=(0, 6))
-        W.tip(ctk.CTkButton(tools, text="", image=_disk_icon(), width=36, height=28,
-                            command=self.save_file),
+        W.tip(_IconButton(tools, _disk_icon, width=36, height=28, command=self.save_file),
               f"Save the code box's shader code as a file (File › Save Code As…, {K('⇧⌘S')})."
               ).pack(side="left", padx=(0, 6))
+        W.tip(_IconButton(tools, _gear_icon, width=36, height=28, command=self.show_settings),
+              f"Settings ({'GLim › Settings…' if sys.platform == 'darwin' else 'File › Settings…'}, "
+              f"{K('⌘,')}).").pack(side="left", padx=(0, 6))
 
-        ctk.CTkLabel(tools, text="Output name", font=T.ui(12), text_color=T.DIM).pack(side="left", padx=(8, 8))
-        self.entry_plugin_name = ctk.CTkEntry(tools, width=200, placeholder_text="PluginName")
-        self.entry_plugin_name.pack(side="left", padx=0)
-        self.entry_plugin_name.insert(0, self._source_stem)
-
-        # As on the Queue tab: Build FFGL, then Export ISF on the far right.
+        # On the right, what makes files: Output name, Build FFGL, Export ISF.
         plugin_ext = ".bundle" if sys.platform == "darwin" else ".dll"
         self.btn_export_isf_single = ctk.CTkButton(
             tools, text="Export ISF (.fs)", command=self._export_isf_single)
         self.btn_export_isf_single.pack(side="right", padx=(6, 0))
 
         self.btn_build_single = ctk.CTkButton(
-            tools, text=f"▶  Build FFGL ({plugin_ext})", command=self._build_single,
-            fg_color=T.ACCENT, hover_color=T.ACCENT_HOVER)
+            tools, text=f"▶  Build FFGL ({plugin_ext})", command=self._build_single)
         self.btn_build_single.pack(side="right")
-
-        # Analyze: process the code (when it changed) and measure its GPU load.
-        self.btn_analyze_single = ctk.CTkButton(tools, text="Analyze", width=80,
-                                                command=self._analyze_single)
-        self.btn_analyze_single.pack(side="right", padx=(0, 6))
-        W.tip(self.btn_analyze_single, f"Read the code box again and measure the shader's GPU load "
-                                       f"(Shader › Analyze, {K('⌘Return')}).")
+        self.entry_plugin_name = ctk.CTkEntry(tools, width=200, placeholder_text="PluginName")
+        self.entry_plugin_name.pack(side="right", padx=(0, 6))
+        self.entry_plugin_name.insert(0, self._source_stem)
+        W.tip(self.entry_plugin_name, "The name Build FFGL and Export ISF give the files they make.")
+        ctk.CTkLabel(tools, text="Output name", font=T.ui(12), text_color=T.DIM).pack(side="right", padx=(0, 8))
         W.tip(self.btn_build_single, "Build the shader as an FFGL plugin for Resolume (File › Build FFGL Plugin).")
         W.tip(self.btn_export_isf_single, "Save the shader as an ISF file for MadMapper and other ISF hosts "
                                           "(File › Export ISF…).")
@@ -553,6 +568,13 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         self.editor.on_select = lambda path, res: self._load_file_path(path, res=res)
         self.editor.on_marks = lambda playing, cued: self._number_queue_rows()
         self.editor.gpu_cache = self._gpu_cache
+        # Analyze in the GPU row under the picture, beside Live: process the code
+        # (when it changed) and measure its GPU load once.
+        self.btn_analyze_single = ctk.CTkButton(self.editor.gpu_row, text="Analyze", width=70,
+                                                command=self._analyze_single)
+        self.btn_analyze_single.pack(side="right", padx=(0, 6))
+        W.tip(self.btn_analyze_single, f"Read the code box again and measure the shader's GPU load "
+                                       f"(Shader › Analyze, {K('⌘Return')}).")
         self.textbox_code.bind("<Control-Return>", lambda e: (self._analyze_single(), "break")[1])
         if sys.platform == "darwin":
             self.textbox_code.bind("<Command-Return>", lambda e: (self._analyze_single(), "break")[1])
@@ -1132,7 +1154,6 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         if self._update_checking:
             return
         self._update_checking = True
-        self.btn_updates.configure(state="disabled", text="Checking…")
         box = {}
         threading.Thread(target=lambda: box.update(result=ffupdates.check(manual)), daemon=True).start()
         self._poll_update_check(box, manual)
@@ -1142,7 +1163,6 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
             self.after(200, self._poll_update_check, box, manual)
             return
         self._update_checking = False
-        self.btn_updates.configure(state="normal", text="Check for Updates")
         release, error = box["result"]
         me = ffupdates.current()
         if release:
@@ -1734,7 +1754,7 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         n = len(self.tree.selection())
         if not self._building:
             self.btn_build_queue.configure(
-                state="normal", fg_color=T.ACCENT, hover_color=T.ACCENT_HOVER,
+                state="normal", fg_color=T.BUTTON, hover_color=T.BUTTON_HOVER,
                 text=f"▶  Build FFGL ({n})" if n else "▶  Build FFGL")
         self.btn_export_isf_queue.configure(
             text=f"Export ISF ({n})" if n else "Export ISF")

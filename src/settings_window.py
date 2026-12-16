@@ -1,5 +1,5 @@
-"""GLim's Settings window: GLim > Settings… (⌘,) on macOS, and Settings at the
-right of the Log heading. Tabs follow Whorld's Settings, so the two apps keep
+"""GLim's Settings window: GLim > Settings… (⌘,) on macOS, File > Settings… on
+Windows, and the gear in Studio's tools row. Tabs follow Whorld's Settings, so the two apps keep
 the same things in the same places: General (the shader folder loaded at
 launch, update checks), Appearance (the sqrl theme, shared with Whorld) and
 Input (OSC remote control, MIDI and the audio input). Changes apply at once;
