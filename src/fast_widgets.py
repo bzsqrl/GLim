@@ -79,12 +79,17 @@ def mono():
     return _mono
 
 
-def frame(parent, bg=ROW, **kw):
-    return tk.Frame(parent, **{"bg": bg, "highlightthickness": 0, "bd": 0, **kw})
+# Colours default to None and are read when the widget is made, never as
+# default arguments: those are fixed at import, so a widget made after a theme
+# change (the parameter rows, rebuilt on every shader or view switch) would
+# take the old theme's colours. live_theme updates the names above.
+def frame(parent, bg=None, **kw):
+    return tk.Frame(parent, **{"bg": ROW if bg is None else bg, "highlightthickness": 0, "bd": 0, **kw})
 
 
-def label(parent, text="", fg=FG, bg=ROW, **kw):
-    return tk.Label(parent, **{"text": text, "fg": fg, "bg": bg, "font": _font, "bd": 0, **kw})
+def label(parent, text="", fg=None, bg=None, **kw):
+    return tk.Label(parent, **{"text": text, "fg": FG if fg is None else fg, "bg": ROW if bg is None else bg,
+                               "font": _font, "bd": 0, **kw})
 
 
 def entry(parent, chars):
@@ -364,7 +369,9 @@ def check(parent, variable, command=None, text=""):
 class Button(tk.Label):
     """A flat button (tk.Button ignores colours on macOS)."""
 
-    def __init__(self, parent, text, command, width=None, enabled=True, bg=BUTTON, hover=BUTTON_HOVER):
+    def __init__(self, parent, text, command, width=None, enabled=True, bg=None, hover=None):
+        bg = BUTTON if bg is None else bg           # read now (see frame)
+        hover = BUTTON_HOVER if hover is None else hover
         super().__init__(parent, text=text, fg=FG, bg=bg, font=_font, padx=px(10), pady=px(2),
                          cursor="hand2", width=width or 0)
         self._bg, self._hover, self._command, self._enabled = bg, hover, command, True
