@@ -23,11 +23,15 @@ the other's name and key. CC0: copy freely.
 | Syphon Output (macOS) / Spout Output (Windows) | The picture for other apps on the computer | View menu |
 | Show Tips on Hover | Tips naming what a control does, and its menu item and key | ⌥⌘I |
 | MIDI Learn | Map a knob or pad: click a control, then move it; the inputs show in accent boxes; Esc ends | View › MIDI Learn, ⌥⌘L |
-| Modulation | The audio modulation rows: Source, Target, Amount, Curve, Attack, Release; Depth and the switch above | View › Modulation, ⌥⌘7 |
-| Audio Modulation | Every modulation row on or off | Audio › Audio Modulation, ⌘' |
+| Modulation | The modulation rows: Source, Target, Amount, Curve, Attack, Release; the Audio and Tempo switches above, each with its depth | View › Modulation, ⌥⌘7 |
+| Audio Modulation | The rows on Sound and Hits (Level, the bands, Brightness, Hit, Kick, Hats) on or off; Audio Depth scales them | Audio › Audio Modulation, ⌘'; the Perform Bar's note |
+| Tempo Modulation | The rows on Beat, Bars and the Beat LFO, and oscillators locked to the beat, on or off; Tempo Depth scales them. The Tempo runs either way | Audio › Tempo Modulation, ⇧⌘'; the Perform Bar's metronome |
 | Sound from apps | The input menu's part for an app's sound (macOS 14.2+): Everything the Mac plays, then each app ("(quiet)" when not playing, "(not using sound)" when gone) | Settings › Input › Audio |
 | Ableton Link | Keeps time with Link apps: their beat drives Beats and the Beat LFO while the session has others; Start/Stop sync | Audio › Ableton Link, and the Modulation window |
 | Reset to 1.1 | The next beat becomes bar 1, beat 1 (pressed up to 100 ms late: the beat just gone) | Audio › Reset to 1.1, ⌘\ |
+| Tempo | One beat for the whole app, always running, which everything timed in beats follows; tapped, typed, or set by the music or Link | The Modulation window's Tempo row; the Perform Bar's Tempo |
+| Tap Tempo | Sets the Tempo from two taps or more; the beat lands on the last. Tapping or typing makes it Manual | Audio › Tap Tempo, ⇧⌘\; a click on the Perform Bar's Tempo |
+| Follow the Music / Manual | Whether the beat heard sets the Tempo (Link sets it either way) | Audio › Follow the Music |
 | Beat Back / Beat Forward | The count a beat back or on; Bar (⇧) and Half Beat (⌥) the same | ⌘[ / ⌘], ⇧⌘[ / ⇧⌘], ⌥⌘[ / ⌥⌘] |
 | Beats, Beat LFO | Modulation sources locked to the beat: a pulse, a wave (Sine, Triangle, Ramp Up, Ramp Down, Square) | |
 | Show Info Overlay | What the Perform Bar says, large over the picture's corner; never in the outputs to other apps; off on entering full screen | ? |
