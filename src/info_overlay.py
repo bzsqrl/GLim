@@ -1,4 +1,4 @@
-"""The Info Overlay (View > Show Info Overlay, ?), as Whorld's: what the Perform
+"""The Info Overlay (View > Show Info Overlay, ~), as Whorld's: what the Perform
 Bar says, on a translucent plate over the picture's bottom-left corner, sized to
 the picture so it reads from a distance on a projector. On the window's picture
 and the output window (validate.PictureOverlay), never in Syphon or Spout,

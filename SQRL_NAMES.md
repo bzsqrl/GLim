@@ -34,7 +34,7 @@ the other's name and key. CC0: copy freely.
 | Follow the Music / Manual | Whether the beat heard sets the Tempo (Link sets it either way) | Audio › Follow the Music |
 | Beat Back / Beat Forward | The count a beat back or on; Bar (⇧) and Half Beat (⌥) the same | ⌘[ / ⌘], ⇧⌘[ / ⇧⌘], ⌥⌘[ / ⌥⌘] |
 | Beats, Beat LFO | Modulation sources locked to the beat: a pulse, a wave (Sine, Triangle, Ramp Up, Ramp Down, Square) | |
-| Show Info Overlay | What the Perform Bar says, large over the picture's corner; never in the outputs to other apps; off on entering full screen | ? |
+| Show Info Overlay | What the Perform Bar says, large over the picture's corner; never in the outputs to other apps; off on entering full screen | ~ (Shift and the key left of 1; ? until 2026-12-17) |
 | Parameters | The controls of the patch or shader playing | |
 | Save Settings | Keep the parameters' values with the shader (GLim) | ⌘S |
 | Settings | The app's settings window: General, Appearance, Input, in that order | ⌘, |
