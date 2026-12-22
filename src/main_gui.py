@@ -866,8 +866,8 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
         view.add_separator()
         check(view, "Show Perform Bar", "bar", lambda: ed.set_bar_shown(not ed.bar_shown), A("B", opt=True))
         check(view, "Show Tips on Hover", "tips", self.toggle_tips, A("I", opt=True))
-        # ~ (Shift-`, EditorPanel.key, as Whorld's): Tk only shows it
-        check(view, "Show Info Overlay", "info", ed.toggle_info, "~")
+        # ` (the key left of 1, EditorPanel.key, as Whorld's): Tk only shows it
+        check(view, "Show Info Overlay", "info", ed.toggle_info, "`")
         check(view, "MIDI Learn", "learn", self.toggle_midi_learn, A("L", opt=True))
         view.add_command(label="Modulation", accelerator=A("7", opt=True), command=self.show_modulation)
         view.add_separator()

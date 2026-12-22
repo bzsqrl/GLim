@@ -273,7 +273,7 @@ class EditorPanel(ctk.CTkFrame):
         # MIDI (midi_remote.py, set by the app) and MIDI Learn on screen (midi_learn.py)
         self.midi = None
         self.learn = midi_learn.LearnView(self)
-        # The Info Overlay (View > Show Info Overlay, ~; info_overlay.py): off at launch
+        # The Info Overlay (View > Show Info Overlay, `; info_overlay.py): off at launch
         self.info_on = False
         self._info_t = 0.0
         self._info_small = None             # (lines, w, h, plate) for the window's picture
@@ -665,7 +665,7 @@ class EditorPanel(ctk.CTkFrame):
         return len(recent), late
 
     # ── Info Overlay ─────────────────────────────────────────────────────────
-    # As Whorld's (~ or View > Show Info Overlay): what the Perform Bar says, over
+    # As Whorld's (` or View > Show Info Overlay): what the Perform Bar says, over
     # the picture's bottom-left corner, on the window's picture and the output
     # window, never in Syphon or Spout (info_overlay.py). Lines: the last
     # control changed and its value (kept until another change; the shader's
@@ -1261,8 +1261,9 @@ class EditorPanel(ctk.CTkFrame):
                   "space": "space", "nobreakspace": "space",
                   # / : Tk 9 on macOS names it "/" (and "÷" with Option), elsewhere "slash"
                   "slash": "slash", "/": "slash", "division": "slash", "÷": "slash",
-                  # ~ (Shift-`): the Info Overlay, as Whorld's (? until Whorld 2026-12-17)
-                  "asciitilde": "tilde", "~": "tilde",
+                  # ` (the key left of 1): the Info Overlay, as Whorld's (~ until Whorld
+                  # 2026-12-19, ? until 2026-12-17)
+                  "grave": "grave", "`": "grave",
                   # Whorld's Clear keys (Restart here): macOS calls its Delete key BackSpace
                   "BackSpace": "delete", "Delete": "delete",
                   "d": "d", "D": "d", "p": "p", "P": "p"}
@@ -1316,9 +1317,9 @@ class EditorPanel(ctk.CTkFrame):
                 return ("random",)
             if opt and not cmd:
                 return ("cue_random",)
-        elif name == "tilde":
-            if not (cmd or opt):
-                return ("info",)            # ~: View > Show Info Overlay, as Whorld's
+        elif name == "grave":
+            if not (cmd or opt or shift):
+                return ("info",)            # `: View > Show Info Overlay, as Whorld's
         elif name == "space":
             # Whorld's: ⇧Space pauses anywhere, Space over the picture, ⌥Space steps
             # (Windows: Ctrl+Space, since Alt+Space opens the window menu there).
