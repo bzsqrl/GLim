@@ -297,9 +297,8 @@ class EditorPanel(ctk.CTkFrame):
                                 highlightthickness=1, highlightbackground=T.BORDER)
         self.preview.pack(padx=8, pady=(0, 6))
         self._left, self._right = left, right
-        # Double-click detaches the picture into the output window and docks it
-        # again, as Whorld's (fullscreen ignores it)
-        self.preview.bind("<Double-Button-1>", lambda e: (self.open_output_window(), "break")[1])
+        # Double-click: full screen, as Whorld's (it detached until 2026-12-21)
+        self.preview.bind("<Double-Button-1>", self._double_click_picture)
         # The time, and the input of an effect, in the header (Studio only)
         self.lbl_time = ctk.CTkLabel(preview_hdr, text="", width=70, anchor="e", font=T.mono(12),
                                      text_color=T.DIM)
@@ -439,11 +438,11 @@ class EditorPanel(ctk.CTkFrame):
                                             command=toggle_command(self._toggle_fullscreen))
         self.btn_fullscreen.pack(side="left", padx=(4, 0))
         W.tip(self.btn_output, lambda: (
-            f"The picture is detached, in its own window. Click to put it back (View › Detach, {K('⌘D')}; "
-            "or double-click the picture)." if self._output_btn_open else
-            f"Detach: the picture in a window of its own, to move to a projector (View › Detach, {K('⌘D')}; "
-            "or double-click the picture)."))
-        W.tip(self.btn_fullscreen, f"Full screen (View › Enter Full Screen, {K('⌘F')}; Esc returns). "
+            f"The picture is detached, in its own window. Click to put it back (View › Detach, {K('⌘D')})."
+            if self._output_btn_open else
+            f"Detach: the picture in a window of its own, to move to a projector (View › Detach, {K('⌘D')})."))
+        W.tip(self.btn_fullscreen, f"Full screen (View › Enter Full Screen, {K('⌘F')}; "
+                                   "or double-click the picture; Esc returns). "
                                    f"{K('⇧⌘F')}: on another display.")
         self._output_btn_colors = (self.btn_output.cget("fg_color"), self.btn_output.cget("hover_color"))
         self._output_btn_open = False
@@ -1127,7 +1126,7 @@ class EditorPanel(ctk.CTkFrame):
     def open_output_window(self):
         """The Output button toggles the output window: the live render in its own
         window, which can be moved to another monitor and made fullscreen there
-        (Ctrl+F). Double-clicking the picture does the same, as Whorld's Detach. A second press closes it, unless it's fullscreen
+        (Ctrl+F, or a double-click). A second press closes it, unless it's fullscreen
         (Esc first) or plain fullscreen is showing."""
         if not (self._fs and self._fs["view"].win):
             self.enter_fullscreen(windowed=True)
@@ -1711,6 +1710,14 @@ class EditorPanel(ctk.CTkFrame):
             self.enter_fullscreen()
         else:
             return None
+        return "break"
+
+    def _double_click_picture(self, _e=None):
+        """The preview double-clicked: full screen, as Whorld's (the output window's
+        if it's open). Never out of it: Esc or Ctrl+F returns."""
+        view = self._fs["view"] if self._fs else None
+        if not (view and view.win and (view.fullscreen or view.closed)):
+            self._toggle_fullscreen()
         return "break"
 
     def exit_fullscreen(self):

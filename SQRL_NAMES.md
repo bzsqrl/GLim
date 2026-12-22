@@ -18,8 +18,8 @@ the other's name and key. CC0: copy freely.
 | Next / Previous | The playlist's next or previous item, at once | ⌘↓ / ⌘↑ |
 | Playlist | File › Playlist: New Playlist, Open Playlist…, Open Recent, Save Playlist, Save Playlist As… (GLim's Queue, saved) | ⇧⌘N, ⇧⌘O, ⌥⌘S, ⌥⇧⌘S |
 | Cue / Go | Choose the next item without playing it (▷), then play it | ⌥↓ ⌥↑ / Return |
-| Detach | The picture in a window of its own, for a projector; again to put it back | ⌘D; double-click the picture |
-| Enter Full Screen | The picture full screen | ⌘F; ⇧⌘F on another display; Esc returns |
+| Detach | The picture in a window of its own, for a projector; again to put it back | ⌘D |
+| Enter Full Screen | The picture full screen | ⌘F; ⇧⌘F on another display; Esc returns; double-click the picture (Detach until December 2026) |
 | Syphon Output (macOS) / Spout Output (Windows) | The picture for other apps on the computer | View menu |
 | Show Tips on Hover | Tips naming what a control does, and its menu item and key | ⌥⌘I |
 | MIDI Learn | Map a knob or pad: click a control, then move it; the inputs show in accent boxes; Esc ends | View › MIDI Learn, ⌥⌘L |
