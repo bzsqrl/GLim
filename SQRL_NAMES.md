@@ -24,17 +24,17 @@ the other's name and key. CC0: copy freely.
 | Show Tips on Hover | Tips naming what a control does, and its menu item and key | ⌥⌘I |
 | MIDI Learn | Map a knob or pad: click a control, then move it; the inputs show in accent boxes; Esc ends | View › MIDI Learn, ⌥⌘L |
 | Modulation | The modulation rows: Source, Target, Amount, Curve, Attack, Release; the Audio and Tempo switches above, each with its depth | View › Modulation, ⌥⌘7 |
-| Audio Modulation | The rows on Sound and Hits (Level, the bands, Brightness, Hit, Kick, Hats) on or off; Audio Depth scales them | Audio › Audio Modulation, ⌘'; the Perform Bar's note |
-| Tempo Modulation | The rows on Beat, Bars and the Beat LFO, and oscillators locked to the beat, on or off; Tempo Depth scales them. The Tempo runs either way | Audio › Tempo Modulation, ⇧⌘'; the Perform Bar's metronome |
+| Audio Modulation | The rows on Sound and Hits (Level, the bands, Brightness, Hit, Kick, Hats) on or off; Audio Depth scales them | Audio › Audio Modulation, ⇧⌘;; the Perform Bar's note |
+| Tempo Modulation | The rows on Beat, Bars and the Beat LFO, and oscillators locked to the beat, on or off; Tempo Depth scales them. The Tempo runs either way | Audio › Tempo Modulation, ⌘;; the Perform Bar's metronome |
 | Sound from apps | The input menu's part for an app's sound (macOS 14.2+): Everything the Mac plays, then each app ("(quiet)" when not playing, "(not using sound)" when gone) | Settings › Input › Audio |
 | Ableton Link | Keeps time with Link apps: their beat drives Beats and the Beat LFO while the session has others; Start/Stop sync | Audio › Ableton Link, and the Modulation window |
 | Reset to 1.1 | The next beat becomes bar 1, beat 1 (pressed up to 100 ms late: the beat just gone) | Audio › Reset to 1.1, ⌘\ |
 | Tempo | One beat for the whole app, always running, which everything timed in beats follows; tapped, typed, or set by the music or Link | The Modulation window's Tempo row; the Perform Bar's Tempo |
 | Tap Tempo | Sets the Tempo from two taps or more while the app keeps the beat; the beat lands on the last. Never turns Beat Sync off | Audio › Tap Tempo, ⇧⌘\; a click on the Perform Bar's Tempo |
-| Beat Sync / Manual | Whether the beat heard sets the Tempo (Link sets it either way); only choosing Manual turns it off; Follow the Music until 2026-12-20 | Audio › Beat Sync; ; over the picture (a press: on; a half-second hold: Manual) |
+| Beat Sync / Manual | Whether the beat heard sets the Tempo (Link sets it either way); only choosing Manual turns it off; Follow the Music until 2026-12-20 | Audio › Beat Sync, ⌘'; ' over the picture |
 | Beat Offset | Everything on the beat early (negative) or late, −300 to +300 ms, for the screen's delay; a setting | The Modulation window's Step row, Offset |
 | Live Offset | Beat Offset moved in performance, added to it, up to half a beat either way; not saved | The beat keys; shown on the Modulation window's Beat line |
-| The beat keys | , . / over the picture (with ⇧). Whorld keeps the beat: Pitch Bend down and up (held), Tempo Down and Up (⇧), Tap Tempo. The music or Link sets it: Live Offset later and earlier (held), 10 ms steps (⇧), Tap to Align. Both , and . at once: Live Offset 0. ⇧/: Reset to 1.1 | Key Map actions |
+| The beat keys | , . / over the picture (with ⇧). Whorld keeps the beat: Pitch Bend down and up (held), Tempo Down and Up (⇧), Tap Tempo. The music or Link sets it: Live Offset later and earlier (held), 10 ms steps (⇧), Tap to Align. Both , and . at once: Live Offset 0. \: Reset to 1.1 | Key Map actions |
 | Tap to Align | Tapped where the beat should be (two taps or more average): Live Offset moves the beat there | / over the picture while the music or Link sets the beat |
 | Beat Back / Beat Forward | The count a beat back or on; Bar (⇧) and Half Beat (⌥) the same | ⌘[ / ⌘], ⇧⌘[ / ⇧⌘], ⌥⌘[ / ⌥⌘] |
 | Beats, Beat LFO | Modulation sources locked to the beat: a pulse, a wave (Sine, Triangle, Ramp Up, Ramp Down, Square) | |
