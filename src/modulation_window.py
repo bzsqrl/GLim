@@ -157,8 +157,8 @@ class ModulationWindow(ctk.CTkToplevel):
         sw = ctk.CTkSwitch(nt, text="NoTap Sound", variable=self.var_notap,
                            command=lambda: self.audio.set_notap(self.var_notap.get()))
         sw.pack(side="left")
-        W.tip(sw, "Takes the sound from a NoTap hub on the network, found by itself: its level, its bands and "
-                  "the hits in each join the rows' sources (Audio › NoTap Sound). Works without an audio "
+        W.tip(sw, "Takes the sound from a NoTap hub on the network, found by itself: its level, its bands, "
+                  "the hits in each, and its drops, build and intensity join the rows' sources (Audio › NoTap Sound). Works without an audio "
                   "input, and with any beat.")
         self.lbl_notap = ctk.CTkLabel(nt, text="", text_color=T.DIM, font=T.ui(12), anchor="w")
         self.lbl_notap.pack(side="left", padx=(16, 0))

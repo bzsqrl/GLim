@@ -503,9 +503,14 @@ Beats are counted from the first one GLim finds, which may not be the music's "o
 **NoTap Sound** (**Audio → NoTap Sound**, or the switch in the Modulation window) takes the hub's analysis of the sound too, with any beat, so GLim moves with the same analysis as the rest of the show. The rows then have these sources as well:
 
 - **NoTap Level** and **NoTap Band 1, 2, 3…** (as many as the hub is set to; 1 is the lowest), each 0 to 100%;
-- **NoTap Hit 1, 2, 3…**: a pulse at each hit in that band.
+- **NoTap Hit 1, 2, 3…**: a pulse at each hit in that band;
+- **NoTap Drop**: jumps up when the bass comes back after a break, further for a bigger drop, then fades in about 2 seconds. For big drops only, set **Curve** to Gate and **Threshold** to about 55%; with a target such as **Next Shader**, the Threshold is enough;
+- **NoTap Build**: the tension while the bass is away. It tends to climb towards a drop, but can peak early, and goes to 0 when the bass is back;
+- **NoTap Intensity**: how intense the music is now, against the last several minutes: low in a breakdown, high after a drop. **NoTap Song Intensity** is the same over about the last minute, for slow changes through a set.
 
-It works without an audio input. If the hub goes away, the levels fall to 0 in about 2 seconds.
+NoTap hears a drop from the sound, so it can miss one or call one too many: a short pause in the music can count as a break. These four need a hub with a NoTap version that sends them; from an older one they stay at 0.
+
+It works without an audio input. If the hub goes away, they all fall to 0 in about 2 seconds.
 
 **Ableton Link** keeps time with Ableton Live and other Link apps on this computer or the network, while the session has any. The Modulation window says how many there are, and the session's tempo.
 

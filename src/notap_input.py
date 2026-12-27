@@ -4,7 +4,10 @@ GLim takes two things from it, each by itself (one connection serves both):
   also while the beat is stopped, and early by the display delay set for GLim on
   the hub's page. The hub has it from Link, MIDI clock, taps or the music;
 - the sound (Audio > NoTap Sound): modulation sources, its level, its bands and
-  a pulse for each hit in a band.
+  a pulse for each hit in a band; and what it makes of the music, all levels:
+  Drop (jumps to the drop's size, then fades in about 2 s: a row's threshold
+  picks the big ones), Build (tension while the bass is away), Intensity (now)
+  and Song Intensity (over about the last minute).
 
 Through NoTap's own client library (notap.py, copied as it is from
 clients/python in the notap repository: change it there). It finds the hub by
@@ -31,15 +34,18 @@ BEAT_SOURCES = {"link": "Ableton Link", "midi": "MIDI clock", "tap": "tapped", "
                 "timecode": "timecode"}
 LEVELS = ("notap_level",) + tuple(f"notap_band{n}" for n in range(1, MAX_BANDS + 1))
 PULSES = tuple(f"notap_hit{n}" for n in range(1, MAX_BANDS + 1))
-SOURCES = LEVELS + PULSES
+MUSIC = ("notap_drop", "notap_build", "notap_intensity", "notap_song")
+SOURCES = LEVELS + PULSES + MUSIC
 SOURCE_NAMES = {"notap_level": "NoTap Level",
                 **{f"notap_band{n}": f"NoTap Band {n}" for n in range(1, MAX_BANDS + 1)},
-                **{f"notap_hit{n}": f"NoTap Hit {n}" for n in range(1, MAX_BANDS + 1)}}
+                **{f"notap_hit{n}": f"NoTap Hit {n}" for n in range(1, MAX_BANDS + 1)},
+                "notap_drop": "NoTap Drop", "notap_build": "NoTap Build",
+                "notap_intensity": "NoTap Intensity", "notap_song": "NoTap Song Intensity"}
 
 
 def _connect():
     import notap
-    return notap.connect(name="GLim", fields=("bands", "level", "onset"))
+    return notap.connect(name="GLim", fields=("bands", "level", "onset", "section", "intensity"))
 
 
 class NoTapInput:
@@ -99,7 +105,7 @@ class NoTapInput:
         if not self.enabled:
             return ()
         n = self.bands
-        return LEVELS[:n + 1] + PULSES[:n]
+        return LEVELS[:n + 1] + PULSES[:n] + MUSIC
 
     def read(self):
         """(levels, hit counts) by source name, or None while off."""
@@ -110,7 +116,8 @@ class NoTapInput:
         if bands:
             self._bands = len(bands)
         levels = dict.fromkeys(LEVELS, 0.0)
-        for name, v in zip(LEVELS, [hub.level] + bands):
+        for name, v in zip(LEVELS + MUSIC, [hub.level] + (bands + [0.0] * MAX_BANDS)[:MAX_BANDS]
+                           + [hub.drop_size, hub.build, hub.intensity, hub.intensity_song]):
             levels[name] = min(max(float(v), 0.0), 1.0)
         for i, name in enumerate(PULSES):
             if hub.onset(i):

@@ -247,7 +247,7 @@ class AudioControl:
         return self.notap.enabled
 
     def set_notap(self, on):
-        """Audio > NoTap Sound: a hub's level, bands and hits as modulation sources."""
+        """Audio > NoTap Sound: a hub's level, bands, hits, drops, build and intensity as modulation sources."""
         try:
             self.notap.set_enabled(on)
         except Exception as e:

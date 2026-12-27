@@ -210,8 +210,30 @@ class Hub:
         return tuple(self._get("spectral", i) for i in range(3))
     @property
     def section(self):
-        """("rising", "steady" or "falling", how likely a drop is), with the field "section"."""
+        """("rising", "steady" or "falling", 1 at a drop and fading over 2 s), with the field "section"."""
         v = self._values.get("section"); return (v[0], v[1] * self._fade()) if v else ("steady", 0.)
+
+    @property
+    def drop_size(self):
+        """1 at a big drop and less at a small one, fading over 2 s, with the field "section"."""
+        v = self._values.get("section"); return v[2] * self._fade() if v and len(v) > 2 else 0.
+    @property
+    def intensity(self):
+        """How intense the music is now, 0 to 1 against the last several minutes, with the field "intensity". A breakdown is low, a drop high."""
+        return self._get("intensity", 0)
+    @property
+    def intensity_song(self):
+        """The same over about the last minute, for slow changes through a set, with the field "intensity"."""
+        return self._get("intensity", 1)
+
+    @property
+    def build(self):
+        """Tension while the bass is away, 0 to 1, with the field "intensity". It tends to climb towards a drop, but promises none; 0 while the bass plays."""
+        return self._get("build", 0)
+    @property
+    def build_phrase(self):
+        """How far through each 8 bars since the bass left, 0 to 1, with the field "intensity". Drops are likeliest at its end."""
+        return self._get("build", 1)
 
     def onset(self, band=None, grid=None):
         """The strength of a hit in this band (or any) since the last call, else 0. Each hit is told once, so ask in one place.
@@ -292,7 +314,7 @@ class Hub:
     def tap(self): return self.control("tap")
     def downbeat(self): return self.control("downbeat")
     def subscribe(self, *fields, rate=None):
-        """Ask for more fields: clock, beat, bands, level, onset, spectral, section, spectrum, wave, input, state, schedule."""
+        """Ask for more fields: clock, beat, bands, level, onset, spectral, section, intensity, spectrum, wave, input, state, schedule."""
         self._fields = self._fields | set(fields); self.rate = self.rate if rate is None else float(rate)
         for p in list(self._peers.values()): p.sub = 0
     def close(self):
