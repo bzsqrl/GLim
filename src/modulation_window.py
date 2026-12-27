@@ -25,6 +25,7 @@ import customtkinter as ctk
 
 import fast_widgets as W
 import modulation as MOD
+import notap_input
 import theme as T
 from audio_input import PULSES, SOURCE_NAMES, SOURCES
 
@@ -32,7 +33,7 @@ METER_MS = 40
 FLASH_S = 0.12              # a hit's or beat's light stays on this long
 PARAM_TARGETS_MIN = 12      # Parameter 1..12 offered even for a shader with fewer
 POLARITY_NAMES = {"up": "Up", "centered": "Centered"}
-SOURCE_LABELS = dict(SOURCE_NAMES, beats="Beats", lfo="Beat LFO")
+SOURCE_LABELS = dict(SOURCE_NAMES, beats="Beats", lfo="Beat LFO", **notap_input.SOURCE_NAMES)
 UNIT_NAMES = {"beats": "Beats", "bars": "Bars"}
 BARS = ("level", "bass", "low_mid", "high_mid", "treble", "brightness")
 EXPORT_NAME = "GLim Modulation.json"
@@ -64,7 +65,7 @@ class ModulationWindow(ctk.CTkToplevel):
         self._flash = {}                    # light name -> when it was lit
         self._counts = {}                   # pulse name -> its last count
         self._last_beat = None
-        self._link_text = None
+        self._link_text = self._notap_text = None
 
         top = tk.Frame(self, bg=T.WINDOW)          # a Tk frame: the slider takes its background
         top.pack(fill="x", padx=14, pady=(12, 4))
@@ -102,7 +103,7 @@ class ModulationWindow(ctk.CTkToplevel):
         self.beat_canvas = tk.Canvas(beat, height=W.px(24), width=W.px(560), highlightthickness=0, bd=0,
                                      bg=T.WINDOW)
         self.beat_canvas.pack(side="left")
-        W.tip(self.beat_canvas, "The beat GLim hears in the music, or Ableton Link's: a light on each "
+        W.tip(self.beat_canvas, "The beat, from NoTap, Ableton Link or the music: a light on each "
                                 "beat, the tempo, the count (bar · beat) and the phrase (a box a bar, "
                                 "8 bars). It learns the tempo from the hits and keeps a steady beat "
                                 "through kicks it can't hear (a busy mix, a breakdown).")
@@ -115,7 +116,7 @@ class ModulationWindow(ctk.CTkToplevel):
         for text, d, tip in (("−", -1, f"The count a beat back, so the music's \"one\" comes a beat later "
                                          f"in it; with ⇧ a bar, with ⌥ half a beat (a beat found on the "
                                          f"off-beats). Nothing fires, and waves ease to their new place. "
-                                         f"While Ableton Link drives the beat, by bars (the session sets "
+                                         f"While NoTap or Ableton Link drives the beat, by bars (they set "
                                          f"the beat within the bar) "
                                          f"(Audio › Beat Back, {W.keys('⌘[')})."),
                              ("+", 1, f"The count a beat on; with ⇧ a bar, with ⌥ half a beat "
@@ -126,25 +127,41 @@ class ModulationWindow(ctk.CTkToplevel):
             W.tip(btn, tip)
             learn.append((btn, "beat_back" if d < 0 else "beat_forward"))
 
-        if self.audio.link:                 # Ableton Link, as Whorld's row
-            lk = tk.Frame(self, bg=T.WINDOW)
-            lk.pack(fill="x", padx=14, pady=(0, 6))
-            self.var_link = tk.BooleanVar(value=self.audio.link_on)
-            sw = ctk.CTkSwitch(lk, text="Ableton Link", variable=self.var_link,
-                               command=lambda: self.audio.set_link(self.var_link.get()))
-            sw.pack(side="left")
-            W.tip(sw, "Keeps time with Ableton Live and other Link apps on this computer or the network: "
-                      "while the session has other apps, its tempo, beats and bars drive Beats and the Beat "
-                      "LFO, in place of the beat GLim hears in the music (Audio › Ableton Link). Works "
-                      "without an audio input too.")
+        bf = tk.Frame(self, bg=T.WINDOW)
+        bf.pack(fill="x", padx=14, pady=(0, 6))
+        lbl = ctk.CTkLabel(bf, text="Beat from", text_color=T.DIM)
+        lbl.pack(side="left", padx=(4, 8))
+        names = dict(self.audio.beat_choices())
+        self.seg_beat = ctk.CTkSegmentedButton(bf, values=list(names.values()),
+                                               command=lambda v: self.audio.set_beat_from(_key(names, v)))
+        self.seg_beat.pack(side="left")
+        tip = ("What drives Beats, the Beat LFO and the shaders' tempo (Audio › Beat From). NoTap: a NoTap hub on "
+               "the network, which itself follows Ableton Link, MIDI clock or the music. Ableton Link: Ableton Live "
+               "and other Link apps, straight from them. Music: the beat GLim hears in its audio input; it also "
+               "stands in until the others have a beat.")
+        for w in (lbl, *self.seg_beat.winfo_children()):    # a segmented button takes no bindings itself
+            if isinstance(w, (ctk.CTkLabel, ctk.CTkButton)):
+                W.tip(w, tip)
+        self.cb_sync = None
+        if self.audio.link:
             self.var_sync = tk.BooleanVar(value=self.audio.link.sync)
-            self.cb_sync = ctk.CTkCheckBox(lk, text="Start/Stop sync", variable=self.var_sync,
+            self.cb_sync = ctk.CTkCheckBox(bf, text="Start/Stop sync", variable=self.var_sync,
                                            command=lambda: self.audio.set_link_sync(self.var_sync.get()))
-            self.cb_sync.pack(side="left", padx=(16, 0))
             W.tip(self.cb_sync, "Beats only while the Link session plays (Ableton Live's transport, for one); "
                                 "the count starts at the bar where it started.")
-            self.lbl_link = ctk.CTkLabel(lk, text="", text_color=T.DIM, font=T.ui(12), anchor="w")
-            self.lbl_link.pack(side="left", padx=(16, 0))
+        self.lbl_link = ctk.CTkLabel(bf, text="", text_color=T.DIM, font=T.ui(12), anchor="w")
+        self.lbl_link.pack(side="left", padx=(16, 0))
+        nt = tk.Frame(self, bg=T.WINDOW)
+        nt.pack(fill="x", padx=14, pady=(0, 6))
+        self.var_notap = tk.BooleanVar(value=self.audio.notap_on)
+        sw = ctk.CTkSwitch(nt, text="NoTap Sound", variable=self.var_notap,
+                           command=lambda: self.audio.set_notap(self.var_notap.get()))
+        sw.pack(side="left")
+        W.tip(sw, "Takes the sound from a NoTap hub on the network, found by itself: its level, its bands and "
+                  "the hits in each join the rows' sources (Audio › NoTap Sound). Works without an audio "
+                  "input, and with any beat.")
+        self.lbl_notap = ctk.CTkLabel(nt, text="", text_color=T.DIM, font=T.ui(12), anchor="w")
+        self.lbl_notap.pack(side="left", padx=(16, 0))
         self.table = ctk.CTkScrollableFrame(self, fg_color=T.INSET)
         self.table.pack(fill="both", expand=True, padx=14)
         foot = ctk.CTkFrame(self, fg_color="transparent")
@@ -196,17 +213,21 @@ class ModulationWindow(ctk.CTkToplevel):
         """Rebuild the rows if they, their sources or the targets changed; else
         update the switch and Depth."""
         self.var_on.set(self.audio.on)
-        if self.audio.link:
-            self.var_link.set(self.audio.link_on)
+        self.seg_beat.set(dict(self.audio.beat_choices())[self.audio.beat_from])
+        if self.cb_sync:                    # Link's own
             self.var_sync.set(self.audio.link.sync)
-            self.cb_sync.configure(state="normal" if self.audio.link_on else "disabled")
+            if self.audio.link_on:
+                self.cb_sync.pack(side="left", padx=(16, 0), before=self.lbl_link)
+            else:
+                self.cb_sync.pack_forget()
+        self.var_notap.set(self.audio.notap_on)
         depth = self.audio.modulator.depth
         self.lbl_depth.configure(text=f"{round(depth * 100)}%")
         if abs(self.depth.get() - depth * 100) > 0.5:
             self.depth.set(depth * 100)
         targets = self._targets()
         rows = self.audio.rows
-        sig = (len(rows), tuple(r["source"] for r in rows), tuple(targets))
+        sig = (len(rows), tuple(r["source"] for r in rows), tuple(targets), self.audio.notap.offered())
         if sig == self._sig:
             return
         self._sig = sig
@@ -253,7 +274,9 @@ class ModulationWindow(ctk.CTkToplevel):
         on = tk.BooleanVar(value=row["on"])
         ctk.CTkCheckBox(r, text="", variable=on, width=24,
                         command=lambda: a.update_row(i, on=on.get())).grid(column=0, **cell)
-        src = ctk.CTkOptionMenu(r, values=[SOURCE_LABELS[s] for s in MOD.ALL_SOURCES], width=100,
+        offered = SOURCES + MOD.BEAT_SOURCES + a.notap.offered()     # and the row's own, if NoTap is off
+        offered += (row["source"],) if row["source"] not in offered else ()
+        src = ctk.CTkOptionMenu(r, values=[SOURCE_LABELS[s] for s in offered], width=124,
                                 command=lambda v: a.update_row(i, source=_key(SOURCE_LABELS, v)))
         src.set(SOURCE_LABELS[row["source"]])
         src.grid(column=1, **cell)
@@ -382,14 +405,17 @@ class ModulationWindow(ctk.CTkToplevel):
                 self._counts[k] = latest["hits"][k]
         self._draw_meters(latest["sources"] if latest else {}, now)
         self._draw_beat(latest["beat"] if latest else None, now, bool(latest and latest.get("input", True)))
-        if a.link and self._link_text != (t := a.link.status()):
+        if self._link_text != (t := a.beat_status()):
             self._link_text = t
             self.lbl_link.configure(text=t)
+        if self._notap_text != (t := a.notap.status()):
+            self._notap_text = t
+            self.lbl_notap.configure(text=t)
         for i, (meter, bar) in enumerate(self._row_widgets):
             v = a.live(i) if latest else 0.0
             meter.coords(bar, 0, 0, int(meter.winfo_width() * min(max(v, 0.0), 1.0)), meter.winfo_height())
-        if self._sig and self._sig[2] != tuple(self._targets()):
-            self.refresh()                  # another shader: the targets' names
+        if self._sig and self._sig[2:] != (tuple(self._targets()), a.notap.offered()):
+            self.refresh()                  # another shader: the targets' names; or the hub's bands
         self._job = self.after(METER_MS, self._tick)
 
     def _draw_meters(self, sources, now):
@@ -425,16 +451,16 @@ class ModulationWindow(ctk.CTkToplevel):
         self._last_beat = bb if beat and beat.get("locked") else None
         lit = now - self._flash.get("beat", -1) < FLASH_S
         c.create_oval(2, h / 2 - r, 2 + 2 * r, h / 2 + r, fill=T.ACCENT if lit else T.LINE, width=0)
-        if not beat or (not hearing and beat.get("source") != "link"):
-            text = "Beat: no input"             # (the Link row says when Link's comes)
+        src = {"link": " · Ableton Link", "notap": " · NoTap"}.get(beat.get("source") if beat else None, "")
+        if not beat or (not hearing and not src):
+            text = "Beat: no input"             # (the Beat from row says when another's comes)
         elif not beat.get("tempo"):
             text = "Listening for the beat…"
         else:
-            src = " · Ableton Link" if beat.get("source") == "link" else ""
             if beat.get("locked") and bb:
                 text = f"{beat['tempo']:.1f} BPM · bar {bb[0]} · beat {bb[1]}{src}"
             else:
-                text = f"{beat['tempo']:.1f} BPM · looking for the beat again{src}"
+                text = (f"{beat['tempo']:.1f} BPM · " + ("stopped" if src else "looking for the beat again") + src)
         c.create_text(2 * r + 10, h / 2, text=text, anchor="w", fill=T.FG, font=T.ui(12))
         # The phrase: a box a bar, 8 bars; the current one filled
         size = W.px(12)

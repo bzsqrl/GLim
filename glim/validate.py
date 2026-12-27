@@ -426,20 +426,25 @@ class Previewer:
         gl.glBindTexture(gl.GL_TEXTURE_2D, 0)
 
     def _tempo(self, sim_time, dt):
-        """(bpm, beats) for this frame: the app's beat, carried on from when it
+        """(bpm, beats, bar phase) for this frame: the app's beat, carried on from when it
         was read to now, or 120 BPM from the clock without one, as the plugin
         does when the host sends none. Paused (dt 0), the beat stands still."""
         b = self._beat_feed
         if not b or b.get("position") is None or not b.get("tempo"):
             self._beat = None
-            return 120.0, sim_time * 120.0 / 60.0
+            beats = sim_time * 120.0 / 60.0
+            return 120.0, beats, beats / 4.0 % 1.0
         if self._beat is None or dt:
             bpm = b["tempo"]
-            pos = b["position"] + min(max(time.perf_counter() - b["at"], 0.0), 0.25) * bpm / 60.0
+            pos = b["position"]
+            if not b.get("still"):
+                pos += min(max(time.perf_counter() - b["at"], 0.0), 0.25) * bpm / 60.0
             if self._beat and 0.0 < self._beat[1] - pos < 0.1:
                 pos = self._beat[1]         # reading jitter: never a little backwards (a beat would flash twice)
             self._beat = (bpm, pos)
-        return self._beat[0], self._beat[1] % BEAT_WRAP
+        bpm, pos = self._beat
+        per = b.get("per_bar") or 4
+        return bpm, pos % (BEAT_WRAP // per * per), pos / per % 1.0
 
     def _ensure_target(self, t, w, h):
         gl = self.gl
@@ -479,7 +484,7 @@ class Previewer:
         else:
             self.phases = [ph + r * (sim_time - self._phase_time) for ph, r in zip(self.phases, rates)]
         self._phase_time = sim_time
-        bpm, beat = self._tempo(sim_time, dt)
+        bpm, beat, bar_phase = self._tempo(sim_time, dt)
         for pi, ps in enumerate(ir.passes):
             w, h = width, height
             if ps.target:
@@ -501,7 +506,7 @@ class Previewer:
             _ui(gl, prog, "glim_PassIndex", pi)
             _u(gl, prog, "glim_BPM", 1, (bpm,))
             _u(gl, prog, "glim_Beat", 1, (beat,))
-            _u(gl, prog, "glim_BarPhase", 1, (beat / 4.0 - math.floor(beat / 4.0),))
+            _u(gl, prog, "glim_BarPhase", 1, (bar_phase,))
             _u(gl, prog, "glim_Date", 4, (2026.0, 9.0, 20.0, 43200.0 + sim_time))
             mx, my = (0.0, 0.0)
             if mouse:

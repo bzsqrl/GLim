@@ -720,9 +720,12 @@ class EditorPanel(ctk.CTkFrame):
             tags.append((V.SENDER_KIND or "Spout").upper())
         if self.audio and self.audio.device:      # live audio, and modulation while it moves things
             tags.append("AUDIO" if self.audio.running else "AUDIO OFF")
-        if self.audio and (self.audio.running or self.audio.link_on) and self.audio.on and self.audio.rows:
+        if self.audio and (self.audio.notap_on or self.audio.beat_from == "notap"):
+            tags.append("NOTAP" if self.audio.notap.connected else "NOTAP OFF")
+        if (self.audio and (self.audio.running or self.audio.shared)
+                and self.audio.on and self.audio.rows):
             tags.append("MOD")
-        if self.audio and (self.audio.device or self.audio.link_on):
+        if self.audio and (self.audio.device or self.audio.shared):
             beat = self.audio.beat()
             if beat and beat.get("locked") and beat.get("bar_beat"):
                 bar, b = beat["bar_beat"]

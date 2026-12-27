@@ -1,4 +1,4 @@
-"""Ableton Link (Audio > Ableton Link, and the Modulation window; as Whorld's):
+"""Ableton Link (Audio > Beat From, and the Modulation window):
 keeps time with Ableton Live and other Link apps on this computer or the
 network. While the session has other apps, its tempo, beats and bars drive
 Beats and the Beat LFO in place of the beat GLim hears in the music; with none,

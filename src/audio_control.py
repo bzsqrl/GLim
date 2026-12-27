@@ -4,10 +4,13 @@ Audio and the Modulation window, kept in prefs.json:
   "audio":      {"device": "<name>" or null, "gain": dB, "auto": bool}
   "modulation": {"on": bool, "depth": 0-1, "rows": [modulation rows],
                  "reset_on": bool}     Audio > Reset to 1.1 When Turned On
+  "beat_from":  "notap", "link" or "music"   Audio > Beat From
+  "notap":      {"enabled": bool}      Audio > NoTap Sound
+  "link":       {"enabled", "sync"}    enabled as Beat From is Link; Start/Stop sync
 
-The engine (audio_input.AudioEngine) runs only while a device is chosen;
-nothing changes until one is. Actions from modulation run on the main thread
-here (TICK_MS)."""
+The engine (audio_input.AudioEngine) runs only while a device is chosen, or
+Ableton Link or NoTap is on; nothing changes until one is. Actions from
+modulation run on the main thread here (TICK_MS)."""
 
 from glim import prefs
 
@@ -16,11 +19,13 @@ import link_beat
 from link_beat import LinkBeat
 import modulation as MOD
 from audio_input import AudioEngine, AudioInput
+from notap_input import NoTapInput
 
 TICK_MS = 20
 TAP_CHECK_TICKS = 100                   # sound from apps: checked every 2 s
 LINK_POLL_TICKS = 25                    # Ableton Link's other apps: every half second
 GAIN_RANGE = (-12.0, 24.0)
+BEAT_FROM = {"notap": "NoTap", "link": "Ableton Link", "music": "Music"}
 
 
 def _load():
@@ -52,23 +57,34 @@ class AudioControl:
         self.modulator.on, self.modulator.depth, self.modulator.rows = on, depth, rows
         self.on_change = None               # the Modulation window and Settings follow
         self._tap_note, self._ticks, self._label = "", 0, ""
-        self.link_reset = self.link_nudge = None    # Ableton Link's, while it drives the beat
-        # Ableton Link (link_beat.py): drives the beat while the session has other apps
-        lk = prefs.load().get("link")
+        # Where the beat comes from: NoTap (notap_input.py), Ableton Link (link_beat.py,
+        # while the session has other apps) or the music; and the music while they have none
+        saved = prefs.load()
+        lk = saved.get("link")
         lk = lk if isinstance(lk, dict) else {}
         self.link = None
         if link_beat.available():
             try:
                 self.link = LinkBeat()
                 self.link.set_sync(bool(lk.get("sync", False)))
-                self.engine.beat_source = self.link.read
-                self.link_reset, self.link_nudge = self.link.reset_to_one, self.link.nudge
-                if lk.get("enabled"):
-                    self.link.set_enabled(True)
-                    self.engine.keep_running = True
             except Exception as e:
                 self.link = None
                 log(f"Ableton Link unavailable: {e}")
+        self.notap = NoTapInput()           # a NoTap hub's levels and hits, as sources
+        self.engine.notap_source = self.notap.read
+        self._hub_there = False
+        nt = saved.get("notap")
+        source = saved.get("beat_from")
+        if source not in BEAT_FROM:             # before Beat From: Link's own switch
+            source = "link" if lk.get("enabled") else "music"
+        self.beat_from = "music"
+        self._use_beat(source)
+        if isinstance(nt, dict) and nt.get("enabled"):
+            try:
+                self.notap.set_enabled(True)
+            except Exception as e:
+                log(f"NoTap unavailable: {e}")
+        self.engine.keep_running = self.shared
         if device:
             self.set_device(device, save=False)
         elif self.engine.keep_running:
@@ -154,6 +170,7 @@ class AudioControl:
         self.engine.stop()
         if self.link:
             self.link.close()
+        self.notap.close()
 
     # ── Ableton Link ─────────────────────────────────────────────────────────
 
@@ -161,24 +178,85 @@ class AudioControl:
     def link_on(self):
         return bool(self.link and self.link.enabled)
 
-    def set_link(self, on):
-        """Audio > Ableton Link. On, the beat engine runs even without an input,
-        so Beats and the Beat LFO follow the session."""
-        if not self.link:
+    def beat_choices(self):
+        """[(key, name)] for Beat From."""
+        return [(k, v) for k, v in BEAT_FROM.items() if k != "link" or self.link]
+
+    def _use_beat(self, source):
+        """Switch the beat to source; the music if it can't be had. Only the one
+        in use is on: with GLim's Link on beside NoTap, a hub that follows Link
+        would take GLim for another app and keep its idle tempo."""
+        if source == "link" and not self.link:
+            source = "music"
+        if self.link and self.link.enabled != (source == "link"):
+            self.link.set_enabled(source == "link")
+        try:
+            self.notap.set_beat(source == "notap")
+        except Exception as e:
+            self.log(f"NoTap unavailable: {e}")
+            source = "music"
+        self.beat_from = source
+        self.engine.beat_source = {"link": self.link.read if self.link else None,
+                                   "notap": self.notap.read_beat}.get(source)
+
+    def set_beat_from(self, source):
+        """Audio > Beat From. With NoTap or Link the beat engine runs even
+        without an input, so Beats and the Beat LFO follow them."""
+        if source == self.beat_from:
             return
-        self.link.set_enabled(on)
-        self.engine.keep_running = bool(on)
-        if not self.device:
-            self.engine.start(None)         # runs (Link on) or stops
-        self.log("Ableton Link on" if on else "Ableton Link off")
+        self._use_beat(source)
+        self._keep_running()
+        self.log(f"Beat from: {BEAT_FROM[self.beat_from]}")
         self._save()
         self._changed()
+
+    def beat_status(self):
+        """For the Modulation window: how the beat's source is doing."""
+        if self.beat_from == "notap":
+            return self.notap.beat_status()
+        if self.beat_from == "link":
+            return self.link.status()
+        return "" if self.device else "No audio input to hear it with"
+
+    @property
+    def shared(self):
+        """Something from the network is in use: the engine runs without an input."""
+        return self.link_on or self.notap_on or self.beat_from == "notap"
+
+    def _keep_running(self):
+        """After Link or NoTap is switched: without an input that works, the
+        engine starts or stops with them."""
+        was, self.engine.keep_running = self.engine.keep_running, self.shared
+        if was == self.engine.keep_running:
+            return
+        if not self.device:
+            self.engine.start(None)
+        elif self.error:
+            self.engine.start(self.device)  # tries the input again, too
 
     def set_link_sync(self, on):
         if self.link:
             self.link.set_sync(on)
             self._save()
             self._changed()
+
+    # ── NoTap ────────────────────────────────────────────────────────────────
+
+    @property
+    def notap_on(self):
+        return self.notap.enabled
+
+    def set_notap(self, on):
+        """Audio > NoTap Sound: a hub's level, bands and hits as modulation sources."""
+        try:
+            self.notap.set_enabled(on)
+        except Exception as e:
+            self.log(f"NoTap unavailable: {e}")
+        else:
+            self.log("NoTap Sound on" if on else "NoTap Sound off")
+        self._keep_running()
+        self._save()
+        self._changed()
 
     # ── Modulation ───────────────────────────────────────────────────────────
 
@@ -235,13 +313,15 @@ class AudioControl:
 
     def reset_to_one(self):
         """Audio > Reset to 1.1 (⌘\\): the next beat is bar 1, beat 1."""
-        if self.link_reset and self.link_reset():
+        shared = {"link": self.link, "notap": self.notap}.get(self.beat_from)
+        if shared and shared.reset_to_one():
             return
         self.engine.beat_do(lambda bt: bt.reset_to_one())
 
     def nudge(self, beats):
         """Audio > Beat Back / Forward (⌘[ / ⌘]), Bar (⇧), Half Beat (⌥)."""
-        if self.link_nudge and self.link_nudge(beats):
+        shared = {"link": self.link, "notap": self.notap}.get(self.beat_from)
+        if shared and shared.nudge(beats):
             return
         self.engine.beat_do(lambda bt: bt.nudge(beats))
 
@@ -309,6 +389,11 @@ class AudioControl:
                 self.log("Ableton Link: the other apps are gone; looking for them again" if self.link.lost else
                          "Ableton Link: found the other apps again" if self.link.peers else
                          "Ableton Link: no other apps found; no longer looking")
+        if self._ticks % LINK_POLL_TICKS == 0 and self.notap.connected != self._hub_there:
+            self._hub_there = not self._hub_there
+            if self.notap.enabled or self.notap.beat_on:
+                self.log(f"NoTap: connected to {self.notap.hub_name}" if self._hub_there else
+                         "NoTap: the hub is gone; looking for it again")
         actions, self.engine.actions = self.engine.actions, []
         ed = self.editor
         for a in actions:
@@ -323,6 +408,8 @@ class AudioControl:
         data["audio"] = {"device": self.device, "gain": self.gain, "auto": self.auto}
         if self.link:
             data["link"] = {"enabled": self.link.enabled, "sync": self.link.sync}
+        data["beat_from"] = self.beat_from
+        data["notap"] = {"enabled": self.notap_on}
         data["modulation"] = {"on": self.modulator.on, "depth": self.modulator.depth,
                               "rows": [dict(r) for r in self.modulator.rows], "reset_on": self.reset_on}
         try:

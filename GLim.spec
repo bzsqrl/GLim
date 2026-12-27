@@ -129,7 +129,7 @@ if MAC:
             # macOS only allows once the user grants Local Network access.
             'NSLocalNetworkUsageDescription':
                 'GLim can be remote-controlled from other devices on your network '
-                '(OSC, e.g. TouchOSC) and keeps time with other apps through Ableton Link.',
+                '(OSC, e.g. TouchOSC) and keeps time with other apps through Ableton Link, and hears a NoTap hub.',
             # Live audio (Settings > Input > Audio): macOS asks before any input
             # device is read, not only microphones.
             'NSMicrophoneUsageDescription':

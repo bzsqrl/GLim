@@ -24,7 +24,7 @@ Almost everything in beta 6 is new to Windows, and **none of it has been run on 
 - **Shader changes don't stall the picture:** play through the queue with ↓ and watch for a stop at each change.
 - **MIDI** (View › MIDI Learn, **Ctrl+Alt+L**; Settings › Input): GLim reads MIDI through WinMM. With a controller plugged in, check it's listed, learn a knob onto a slider and a pad onto a button, and unplug and replug it. A MIDI input can be open in only one app on Windows.
 - **Live audio** (Settings › Input › Audio; View › Modulation, **Ctrl+Alt+7**; the Audio menu): choose a microphone or VB-Cable, check the level bar moves, a shader with an audio input reacts, a Level row moves a parameter, and the beat line shows a tempo with music that has a beat. Windows asks nothing for the microphone the first time, unless it's turned off in Settings › Privacy. Sound from apps is macOS only: on Windows, use VB-Cable.
-- **Ableton Link** (Audio › Ableton Link, or the Modulation window): with Ableton Live (or another Link app) on the same network, turn Link on in both. The Modulation window should show "1 Link app" and Live's tempo, and the beat should follow Live's.
+- **Ableton Link** (Audio › Beat From › Ableton Link, or the Modulation window): with Ableton Live (or another Link app) on the same network, turn Link on in both. The Modulation window should show "1 Link app" and Live's tempo, and the beat should follow Live's.
 - **No more NDI**, and GLim is GPLv3+: `LICENSE.txt` in the zip is the GPL, and `THIRD_PARTY_NOTICES.txt` lists Link and has no NDI.
 - **Not on Windows:** two-finger swipes, the Tk 9 scrolling fixes and sound from apps are macOS only. The Dock icon fix in beta 6 was macOS only: just check the taskbar and Alt+Tab icons still look right.
 

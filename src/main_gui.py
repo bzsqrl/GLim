@@ -851,9 +851,12 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
             audio_menu.add_command(label=label, accelerator=A(keyname, shift=shift, opt=opt),
                                    command=act("nudge", beats))
         audio_menu.add_separator()
-        if self.audio.link:
-            check(audio_menu, "Ableton Link", "link", lambda: self.audio.set_link(not self.audio.link_on))
-            audio_menu.add_separator()
+        beat_menu = tk.Menu(audio_menu, tearoff=0)
+        for key, name in self.audio.beat_choices():
+            check(beat_menu, name, "beat_" + key, lambda k=key: self.audio.set_beat_from(k))
+        audio_menu.add_cascade(label="Beat From", menu=beat_menu)
+        check(audio_menu, "NoTap Sound", "notap", lambda: self.audio.set_notap(not self.audio.notap_on))
+        audio_menu.add_separator()
         audio_menu.add_command(label="Audio Settings…", command=lambda: self.show_settings("Input"))
         bar.add_cascade(label="Audio", menu=audio_menu)
 
@@ -910,7 +913,8 @@ class GLimApp(ctk.CTk if not _DND_AVAILABLE else TkinterDnD.Tk):
             on = {"pause": not ed.playing, "auto": ed.auto, "blackout": ed.blacked_out,
                   "detach": out_open and out.windowed, "bar": ed.bar_shown, "tips": W.Tip.shown,
                   "info": ed.info_on, "learn": self.midi.learning, "modulation": self.audio.on,
-                  "reset_on": self.audio.reset_on, "link": self.audio.link_on,
+                  "reset_on": self.audio.reset_on, "notap": self.audio.notap_on,
+                  **{"beat_" + k: k == self.audio.beat_from for k, _name in self.audio.beat_choices()},
                   "spout": ed.send_on.get("spout", False)}
             for key, var in state.items():
                 var.set(bool(on.get(key)))
@@ -2337,6 +2341,14 @@ def _selftest(shader, out_dir):
         lines.append("link: ok")
     except Exception as e:
         lines.append(f"link: {e}")
+    try:                                # NoTap: the client library is there and reads its own messages (not on the network)
+        import notap
+        address, args = notap.decode(notap.encode("/notap/bands", 0.25, 0.5))[0][:2]
+        if address != "/notap/bands" or list(args) != [0.25, 0.5]:
+            raise RuntimeError(f"{address} {args}")
+        lines.append("notap: ok")
+    except Exception as e:
+        lines.append(f"notap: {e}")
     try:                                # update check: GitHub answers over HTTPS (bundled certificates)
         releases = ffupdates.fetch()
         lines.append(f"updates: ok ({len(releases)} releases, newest {max(r.version for r in releases)})"

@@ -321,7 +321,8 @@ class AudioEngine:
     and the main thread to read without locks.
     latest: {"serial", "spectrum", "wave", "sources", "offsets", "beat"}, beat
     being {"tempo", "position", "at", "locked", "moves", "bar_beat", "source"}
-    ("at": time.perf_counter() when position was read)."""
+    ("at": time.perf_counter() when position was read; NoTap's has
+    "per_bar", 4 if missing, and "still": stopped, not to be carried on)."""
 
     TICK_S = 0.008
 
@@ -331,8 +332,9 @@ class AudioEngine:
         self.modulator = modulator
         self.latest = None
         self.actions = []               # modulation's actions, for the main thread
-        self.beat_source = None         # a function giving Link's beat dict, or None while it doesn't drive
-        self.keep_running = False       # run without an input too (Ableton Link on)
+        self.beat_source = None         # a function giving Link's or NoTap's beat dict, or None while it doesn't drive
+        self.notap_source = None        # a function giving a NoTap hub's (levels, hit counts), or None while off
+        self.keep_running = False       # run without an input too (Ableton Link or NoTap on)
         self._serial = 0
         self._thread = None
         self._stop = threading.Event()
@@ -344,14 +346,14 @@ class AudioEngine:
     def start(self, name):
         self.stop()
         ok = self.input.start(name)
-        if not ok or not (name or self.keep_running):
-            return ok
+        if not (self.keep_running or (ok and name)):
+            return ok                   # (an input that fails doesn't stop Link or NoTap)
         self.analyzer = Analyzer(self.input.rate)
         self.analyzer.gain_db, self.analyzer.auto = self.gain_db, self.auto
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, args=(self._stop,), daemon=True)
         self._thread.start()
-        return True
+        return ok
 
     def reopen(self):
         """Open the same input again (an app's tap made anew), keeping the
@@ -400,14 +402,20 @@ class AudioEngine:
         bt = a.beat
         beat = {"tempo": bt.tempo, "position": bt.position, "locked": bt.locked,
                 "moves": bt.moves, "bar_beat": bt.bar_beat(), "source": "music"}
-        link = self.beat_source() if self.beat_source else None
-        if link:                        # Ableton Link drives the beat while it has peers
-            beat.update(link)
+        shared = self.beat_source() if self.beat_source else None
+        if shared:                      # Ableton Link (while it has peers) or NoTap drives the beat
+            beat.update(shared)
         beat["at"] = time.perf_counter()
-        offsets, actions = self.modulator.step(dict(a.sources), dict(a.hits), beat, dt)
+        sources, hits = dict(a.sources), dict(a.hits)
+        notap = self.notap_source() if self.notap_source else None
+        if notap:
+            sources.update(notap[0])
+            hits.update(notap[1])
+        offsets, actions = self.modulator.step(sources, hits, beat, dt)
         if actions:
             self.actions.extend(actions)
         self._serial += 1
         self.latest = {"serial": self._serial, "spectrum": a.spectrum, "wave": a.wave,
-                       "sources": dict(a.sources), "hits": dict(a.hits), "offsets": offsets,
-                       "beat": beat, "auto_db": a.auto_db, "input": bool(self.input.device)}
+                       "sources": sources, "hits": hits, "offsets": offsets,
+                       "beat": beat, "auto_db": a.auto_db, 
+                       "input": bool(self.input.device and not self.input.error)}

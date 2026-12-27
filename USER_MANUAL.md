@@ -198,7 +198,7 @@ GLim's menus follow Whorld's, with the same names and keys (Windows: **Ctrl** fo
 - **Edit:** Undo, Redo, Cut, Copy, Paste, Delete and Select All, for the text field or code box you're typing in.
 - **Shader** (Whorld's Image menu): **Pause** (**⇧Space**), **Step** (**⌥Space**; Windows **Ctrl+Space**), **Restart** (**⇧Delete**, not while you type; or **Delete** with the pointer over the picture or in the output window, as Whorld's Clear), **Next Shader** / **Previous Shader** (**⌘↓** / **⌘↑**), **Random Shader** (**⌘/**), **Auto Advance** (**⇧⌘P**, the slideshow), **Blackout** (**⌘B**), the **Cue** menu (Go, Cue Next / Previous, ten at a time, First, Last and Random, with their keys in the names), and **Analyze** (**⌘Return**). A check mark shows what's on.
 - **View:** **Enter Full Screen** (**⌘F**, or double-click the picture), **Enter Full Screen on Other Display** (**⇧⌘F**; while full screen, on to the next display; only with more than one), **Detach** (**⌘D**: the output window; again to dock it), **Show Perform Bar** (**⌥⌘B**; remembered for next time), **Show Tips on Hover** (**⌥⌘I**; Windows **Ctrl+Alt+I**; remembered), **Show Info Overlay** (**`**, see above), **MIDI Learn** (**⌥⌘L**; Windows **Ctrl+Alt+L**; see *MIDI* below), **Modulation** (**⌥⌘7**; Windows **Ctrl+Alt+7**; see *Live audio* below), and the outputs: **Syphon Output** (Windows: **Spout Output**). Syphon has no key: Whorld's ⇧⌘Y is also macOS's Make New Sticky Note, which GLim can't keep from running.
-- **Audio** (as Whorld's): **Audio Modulation** (**⌘'**: every modulation row on or off), **Reset to 1.1 When Turned On**, **Reset to 1.1** (**⌘\\**), **Beat Back** / **Beat Forward** (**⌘[** / **⌘]**), **Bar Back** / **Bar Forward** (**⇧⌘[** / **⇧⌘]**), **Half Beat Back** / **Half Beat Forward** (**⌥⌘[** / **⌥⌘]**), **Ableton Link**, and **Audio Settings…**. See *Live audio* below.
+- **Audio** (as Whorld's): **Audio Modulation** (**⌘'**: every modulation row on or off), **Reset to 1.1 When Turned On**, **Reset to 1.1** (**⌘\\**), **Beat Back** / **Beat Forward** (**⌘[** / **⌘]**), **Bar Back** / **Bar Forward** (**⇧⌘[** / **⇧⌘]**), **Half Beat Back** / **Half Beat Forward** (**⌥⌘[** / **⌥⌘]**), **Beat From** (**NoTap**, **Ableton Link** or **Music**), **NoTap Sound**, and **Audio Settings…**. See *Live audio* below.
 - **Window:** Perform, Studio and Queue (**⌃⌘1** / **2** / **3**).
 - **Help:** GLim Help (the manual online; Windows **F1**), Report a Bug…, Request a Feature…; on Windows also Check for Updates… (on macOS it's in the GLim menu).
 
@@ -370,7 +370,7 @@ Shaders in any dialect can use the host's tempo by reading these names (no decla
 | `iBeat` | Beats elapsed, in step with the host's bars (`fract(iBeat)` pulses every beat) |
 | `iBarPhase` | 0 to 1 through the current bar |
 
-Resolume sends its tempo to FFGL plugins. Until a host sends any, the plugin runs at 120 BPM. GLim's own picture follows the beat GLim has, from Ableton Link or the music (see *Live audio*), also with Audio Modulation off; without one it runs at 120 BPM too. ISF hosts have no tempo input, so ISF exports get a **BPM** slider (default 120) and count beats from `TIME`.
+Resolume sends its tempo to FFGL plugins. Until a host sends any, the plugin runs at 120 BPM. GLim's own picture follows the beat GLim has, from NoTap, Ableton Link or the music (see *Live audio*), also with Audio Modulation off; without one it runs at 120 BPM too. ISF hosts have no tempo input, so ISF exports get a **BPM** slider (default 120) and count beats from `TIME`.
 
 ### Alpha
 Shadertoy and GLSL Sandbox ignore output alpha, so GLim makes those plugins opaque. ISF shaders keep their alpha.
@@ -477,7 +477,7 @@ The targets:
 - **Parameter 1, 2, 3…** by position, numbered as for MIDI and OSC (a colour takes four), so one setup works for every shader in the queue. The menu names the playing shader's parameters. **Amount** is the share of the parameter's range added at full source (negative turns it down). The slider itself doesn't move: the sound is added on top of where you set it.
 - **Next Shader**, **Random Shader** or **Restart**: on each hit or beat, or when a level crosses the **Threshold** going up (at most four times a second).
 
-**Curve** shapes the source (Linear; Soft lifts quiet sound; Hard favours loud; Gate is all or nothing at the threshold), **Polarity** Up adds 0 to Amount, Centered swings either side. **Attack** and **Release** (ms) set how fast the row follows the sound up and down. **Offset** (ms, −300 to 300) moves a row later, to line it up with what you hear; a beat row can also go earlier (negative), a hit row only later. The bar beside each row shows what it's sending. **Export…** and **Import…** keep the rows as a file. **Depth** scales every row; the switch at the top (or **Audio → Audio Modulation**, **⌘'**) turns them all off and on. Rows are kept in GLim's settings, not with the shaders, and apply only while an input is chosen.
+**Curve** shapes the source (Linear; Soft lifts quiet sound; Hard favours loud; Gate is all or nothing at the threshold), **Polarity** Up adds 0 to Amount, Centered swings either side. **Attack** and **Release** (ms) set how fast the row follows the sound up and down. **Offset** (ms, −300 to 300) moves a row later, to line it up with what you hear; a beat row can also go earlier (negative), a hit row only later. The bar beside each row shows what it's sending. **Export…** and **Import…** keep the rows as a file. **Depth** scales every row; the switch at the top (or **Audio → Audio Modulation**, **⌘'**) turns them all off and on. Rows are kept in GLim's settings, not with the shaders, and apply only while an input is chosen, or Ableton Link or NoTap is on.
 
 **The beat.** GLim finds the beat in the music, as Whorld does: it learns the tempo from the hits (70–180 BPM) within a few seconds and keeps a steady beat through kicks it can't hear, in a busy mix or a breakdown. After the music stops, beats go on for 8 more, then stop until it finds the beat again; the Beat LFO carries on at the last tempo. Under the meters, the Modulation window shows a light on each beat, the tempo, the count (**bar · beat**, bars 1 to 32) and the phrase (a box a bar, 8 bars); the Info Overlay shows the tempo and count too.
 
@@ -486,12 +486,33 @@ Beats are counted from the first one GLim finds, which may not be the music's "o
 - **Reset to 1.1** (**⌘\\**, or the button): press it just before the one (a drop, the start of a phrase), and the next beat becomes bar 1, beat 1; pressed up to 100 ms late, the beat just gone becomes 1.1. With **Audio → Reset to 1.1 When Turned On**, turning Audio Modulation on does it too.
 - **−** / **+** (**⌘[** / **⌘]**) move the count a beat back or on; with **⇧** a bar; with **⌥** half a beat, for a beat GLim found on the off-beats. Nothing fires on a move, and the Beat LFO eases to its new place over a beat.
 
-**Ableton Link** (**Audio → Ableton Link**, or the switch in the Modulation window; as in Whorld) keeps time with Ableton Live and other Link apps on this computer or the network. While the session has other apps, its tempo, beats and bars drive Beats and the Beat LFO in place of the beat GLim hears in the music; with none, the music's beat takes over again. It works without an audio input too. The Modulation window says how many Link apps there are, the session's tempo, and where the beat comes from.
+**Beat from** (**Audio → Beat From**, or the Modulation window) chooses where the beat comes from. It drives Beats, the Beat LFO and the tempo of shaders that use it (see *Tempo*). NoTap and Ableton Link work without an audio input too; until they have a beat, the one GLim hears in the music stands in.
+
+- **NoTap:** a NoTap hub on your network, a clock and audio analyser for live visuals. The best choice when you have one: the hub itself follows Ableton Link, MIDI clock or the music, whichever there is, so nothing needs changing in GLim. See *NoTap* below.
+- **Ableton Link:** Ableton Live, DJ gear and other Link apps, straight from them.
+- **Music:** the beat GLim hears in its audio input.
+
+**NoTap** needs no address: GLim finds the hub by itself, and goes on with its backup hub, on the beat, if it has one. The Modulation window says which hub it is, its tempo and where the hub has it from.
+
+- GLim takes the hub's tempo, beat, bar line and beats to a bar. When the beat is stopped at the hub, GLim's stands still.
+- **Display delay:** set for GLim on the hub's web page, it makes GLim's beat that much early, for a slow screen or projector.
+- Which bar is the first is GLim's own: **Reset to 1.1**, and **−** / **+** by bars. **Half Beat** does nothing.
+- If every hub is gone, the beat goes on at the last tempo while GLim looks for them.
+- With NoTap chosen, GLim isn't in the Link session itself: a hub that follows Link would otherwise take GLim for another app and keep its tempo.
+
+**NoTap Sound** (**Audio → NoTap Sound**, or the switch in the Modulation window) takes the hub's analysis of the sound too, with any beat, so GLim moves with the same analysis as the rest of the show. The rows then have these sources as well:
+
+- **NoTap Level** and **NoTap Band 1, 2, 3…** (as many as the hub is set to; 1 is the lowest), each 0 to 100%;
+- **NoTap Hit 1, 2, 3…**: a pulse at each hit in that band.
+
+It works without an audio input. If the hub goes away, the levels fall to 0 in about 2 seconds.
+
+**Ableton Link** keeps time with Ableton Live and other Link apps on this computer or the network, while the session has any. The Modulation window says how many there are, and the session's tempo.
 
 - Link lines up beats and bars with the other apps, but each counts bars its own way, so phrases start at **Reset to 1.1**. With **Start/Stop sync**, beats come only while the session plays (Ableton Live's transport, for one), counting from the bar where it started.
 - While Link drives the beat, **−** / **+** move the count by bars (the session sets the beat within the bar), and **Half Beat** does nothing.
 - If the other apps drop off the network, GLim keeps their tempo and beat for 30 seconds and looks for them again for 5 minutes ("Reconnecting…").
-- The first time Link is on, macOS asks whether GLim may find devices on your local network (Windows Firewall asks too): allow it, or Link can only reach apps on this computer.
+- The first time Link or NoTap is on, macOS asks whether GLim may find devices on your local network (Windows Firewall asks too): allow it, or Link can only reach apps on this computer, and NoTap no hub.
 
 MIDI Learn can map these (the Audio menu's items, and the Modulation window's switch, Depth and buttons), and OSC has them as `/glim/mod/on`, `/glim/mod/depth` (0 to 1), `/glim/mod/downbeat`, `/glim/mod/beatback`, `/glim/mod/beatfwd`, `/glim/mod/barback`, `/glim/mod/barfwd`, `/glim/mod/halfback` and `/glim/mod/halffwd`.
 

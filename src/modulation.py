@@ -4,7 +4,8 @@ shader's parameters with the sound, or run an action on a hit or a beat.
 A row: {"on", "source", "target", "amount", "curve", "polarity", "threshold",
 "attack", "release", "length", "unit", "shape", "phase", "offset"}.
 - source: one of audio_input.SOURCES (levels 0 to 1; Hit, Kick and Hats are
-  pulses: 1 at each hit, then falling with the row's release), or
+  pulses: 1 at each hit, then falling with the row's release), one of a NoTap
+  hub's (notap_input.SOURCES: the same, its hits being pulses), or
   - "beats": a pulse every `length` beats or bars (`unit`), `phase` of the way
     into each (degrees), from the one (Reset to 1.1);
   - "lfo", the Beat LFO: a wave (`shape`: sine, triangle, ramp_up, ramp_down,
@@ -30,6 +31,7 @@ prefs.json under "modulation"."""
 
 import math
 
+import notap_input
 from audio_input import PULSES, SOURCES
 
 CURVES = ("linear", "soft", "hard", "gate")
@@ -37,7 +39,8 @@ CURVE_NAMES = {"linear": "Linear", "soft": "Soft", "hard": "Hard", "gate": "Gate
 POLARITIES = ("up", "centered")
 ACTIONS = {"next": "Next Shader", "random": "Random Shader", "restart": "Restart"}
 BEAT_SOURCES = ("beats", "lfo")
-ALL_SOURCES = SOURCES + BEAT_SOURCES
+ALL_SOURCES = SOURCES + BEAT_SOURCES + notap_input.SOURCES
+ALL_PULSES = PULSES + notap_input.PULSES
 UNITS = ("beats", "bars")
 SHAPES = ("sine", "triangle", "ramp_up", "ramp_down", "square")
 SHAPE_NAMES = {"sine": "Sine", "triangle": "Triangle", "ramp_up": "Ramp Up", "ramp_down": "Ramp Down",
@@ -96,8 +99,8 @@ def wave(shape, c):
     return 1.0 if c < 0.5 else 0.0                  # square
 
 
-def span_beats(row):
-    return row["length"] * (4 if row["unit"] == "bars" else 1)
+def span_beats(row, per_bar=4):
+    return row["length"] * (per_bar if row["unit"] == "bars" else 1)
 
 
 class Modulator:
@@ -107,13 +110,15 @@ class Modulator:
         self.rows = []                  # replaced whole by the main thread
         self._state = {}                # row index -> its state (dict); by index, so editing keeps it
         self._t = 0.0
+        self._per_bar = 4               # beats to a bar
         self._moves = None              # the beat's move count at the last step
         self.live = {}                  # row index -> what it sends now, 0..1 (the window's meters)
 
     def step(self, sources, hits, beat, dt):
         """sources: name -> 0..1; hits: pulse name -> count; beat: {"tempo",
-        "position" (or None), "locked", "moves"}. Gives ({param n: offset}, [actions])."""
+        "position" (or None), "locked", "moves", "per_bar" (4 if missing)}. Gives ({param n: offset}, [actions])."""
         self._t += dt
+        self._per_bar = beat.get("per_bar") or 4
         moved = self._moves is not None and beat.get("moves") != self._moves
         self._moves = beat.get("moves")
         offsets, actions = {}, []
@@ -121,7 +126,7 @@ class Modulator:
         for i, row in enumerate(list(self.rows)):
             st = self._state.get(i)
             if st is None or st["source"] != row["source"] or st.get("span") != (
-                    span_beats(row), row["phase"], row["offset"]):
+                    span_beats(row, self._per_bar), row["phase"], row["offset"]):
                 st = self._fresh(row, sources, hits, beat)
             fire, y = self._row(row, st, sources, hits, beat, dt, moved)
             st["y"] = y
@@ -145,7 +150,7 @@ class Modulator:
         """A new row's state: from the sound as it is (already loud isn't a hit,
         the beat already past a span's start isn't a beat)."""
         src = row["source"]
-        st = {"source": src, "span": (span_beats(row), row["phase"], row["offset"]), "y": 0.0,
+        st = {"source": src, "span": (span_beats(row, self._per_bar), row["phase"], row["offset"]), "y": 0.0,
               "last": float(sources.get(src, 0.0)), "fired": -1e9, "count": hits.get(src, 0),
               "due": [], "index": None, "glide": 0.0, "cycle": None}
         st["index"] = self._index(row, beat)
@@ -164,13 +169,13 @@ class Modulator:
                 if moved or st["index"] is None:
                     # a move: only one landing just after a span starts fires it
                     frac = self._frac(row, beat)
-                    fire = moved and frac is not None and frac * span_beats(row) < LANDING_BEATS \
+                    fire = moved and frac is not None and frac * span_beats(row, self._per_bar) < LANDING_BEATS \
                         and idx != st["index"]
                 elif idx > st["index"]:
                     fire = True
             st["index"] = idx
             return fire, (1.0 if fire else self._decay(y, row, dt))
-        if src in PULSES:
+        if src in ALL_PULSES:
             count = hits.get(src, 0)
             if count != st["count"]:
                 delay = max(row["offset"], 0.0) / 1000.0
@@ -209,14 +214,14 @@ class Modulator:
         p = self._shift(row, beat)
         if p is None:
             return None
-        span = span_beats(row)
+        span = span_beats(row, self._per_bar)
         return math.floor((p - row["phase"] / 360.0 * span) / span + 1e-9)
 
     def _frac(self, row, beat):
         p = self._shift(row, beat)
         if p is None:
             return None
-        span = span_beats(row)
+        span = span_beats(row, self._per_bar)
         q = (p - row["phase"] / 360.0 * span) / span
         return q - math.floor(q + 1e-9)
 
@@ -224,7 +229,7 @@ class Modulator:
         p = self._shift(row, beat)
         if p is None:
             return 0.0                              # no beat yet
-        span = span_beats(row)
+        span = span_beats(row, self._per_bar)
         c = p / span - row["phase"] / 360.0
         if moved and st["cycle"] is not None:
             # ease from where it was over a beat, the shorter way round
