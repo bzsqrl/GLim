@@ -370,7 +370,7 @@ Shaders in any dialect can use the host's tempo by reading these names (no decla
 | `iBeat` | Beats elapsed, in step with the host's bars (`fract(iBeat)` pulses every beat) |
 | `iBarPhase` | 0 to 1 through the current bar |
 
-Resolume sends its tempo to FFGL plugins. Until a host sends any, and in the preview, the plugin runs at 120 BPM. ISF hosts have no tempo input, so ISF exports get a **BPM** slider (default 120) and count beats from `TIME`.
+Resolume sends its tempo to FFGL plugins. Until a host sends any, the plugin runs at 120 BPM. GLim's own picture follows the beat GLim has, from Ableton Link or the music (see *Live audio*), also with Audio Modulation off; without one it runs at 120 BPM too. ISF hosts have no tempo input, so ISF exports get a **BPM** slider (default 120) and count beats from `TIME`.
 
 ### Alpha
 Shadertoy and GLSL Sandbox ignore output alpha, so GLim makes those plugins opaque. ISF shaders keep their alpha.

@@ -883,7 +883,7 @@ class EditorPanel(ctk.CTkFrame):
             mod.setdefault(i, {})[comp] = (share * (hi - lo), min(lo, hi), max(lo, hi), is_int)
         live = latest.get("input", True)       # Link alone: no sound, so the test spectrum stays
         return {"serial": latest["serial"], "spectrum": latest["spectrum"] if live else None,
-                "wave": latest["wave"], "mod": mod}
+                "wave": latest["wave"], "mod": mod, "beat": latest["beat"]}
 
     def _close_previewer(self):
         if self.previewer:

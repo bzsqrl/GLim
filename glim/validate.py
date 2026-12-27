@@ -7,10 +7,13 @@ import re
 import struct
 import sys
 import threading
+import time
 from contextlib import contextmanager
 
 _ctx = None
 _lock = threading.RLock()
+
+BEAT_WRAP = 16384.0         # the live beat wraps here (whole bars): a float still tells 1/500 beat apart
 
 VERTEX = """#version 410 core
 layout( location = 0 ) in vec4 vPosition;
@@ -290,11 +293,14 @@ class Previewer:
         self.frame = 0
         self.values = {}            # param index -> live value (defaults otherwise)
         # Live audio (Settings > Input > Audio): feed() gives the latest
-        # {"serial", "spectrum", "wave", "mod"} or None (the test spectrum stays);
+        # {"serial", "spectrum", "wave", "mod", "beat"} or None (the test spectrum stays);
         # mod: param index -> {component (None for a single value): (offset, lo, hi, is_int)},
-        # audio modulation added to the values as the frame is drawn
+        # audio modulation added to the values as the frame is drawn;
+        # beat: the app's beat (Ableton Link's or the music's) for iBPM, iBeat, iBarPhase
         self.feed = None
         self.mod = {}
+        self._beat_feed = None      # the feed's beat
+        self._beat = None           # (bpm, beats) last drawn from it
         self._audio_serial = None
         self.phases = None          # ir.phases running totals, as the plugin keeps them
         self._phase_time = 0.0
@@ -397,6 +403,7 @@ class Previewer:
         """Live audio and modulation for this frame (see feed)."""
         f = self.feed() if self.feed else None
         self.mod = f["mod"] if f else {}
+        self._beat_feed = f.get("beat") if f else None
         if not f or f["spectrum"] is None:
             if self._audio_serial is not None:      # input off: the test spectrum again
                 self._audio_serial = None
@@ -417,6 +424,22 @@ class Previewer:
                 if im.rows > 1:
                     gl.glTexSubImage2D(gl.GL_TEXTURE_2D, 0, 0, 1, 512, 1, gl.GL_RED, gl.GL_FLOAT, f["wave"])
         gl.glBindTexture(gl.GL_TEXTURE_2D, 0)
+
+    def _tempo(self, sim_time, dt):
+        """(bpm, beats) for this frame: the app's beat, carried on from when it
+        was read to now, or 120 BPM from the clock without one, as the plugin
+        does when the host sends none. Paused (dt 0), the beat stands still."""
+        b = self._beat_feed
+        if not b or b.get("position") is None or not b.get("tempo"):
+            self._beat = None
+            return 120.0, sim_time * 120.0 / 60.0
+        if self._beat is None or dt:
+            bpm = b["tempo"]
+            pos = b["position"] + min(max(time.perf_counter() - b["at"], 0.0), 0.25) * bpm / 60.0
+            if self._beat and 0.0 < self._beat[1] - pos < 0.1:
+                pos = self._beat[1]         # reading jitter: never a little backwards (a beat would flash twice)
+            self._beat = (bpm, pos)
+        return self._beat[0], self._beat[1] % BEAT_WRAP
 
     def _ensure_target(self, t, w, h):
         gl = self.gl
@@ -456,6 +479,7 @@ class Previewer:
         else:
             self.phases = [ph + r * (sim_time - self._phase_time) for ph, r in zip(self.phases, rates)]
         self._phase_time = sim_time
+        bpm, beat = self._tempo(sim_time, dt)
         for pi, ps in enumerate(ir.passes):
             w, h = width, height
             if ps.target:
@@ -475,8 +499,7 @@ class Previewer:
                 _u(gl, prog, ph.name, 1, (v,))
             _ui(gl, prog, "glim_Frame", self.frame)
             _ui(gl, prog, "glim_PassIndex", pi)
-            beat = sim_time * 120.0 / 60.0     # the plugin's tempo when the host sends none
-            _u(gl, prog, "glim_BPM", 1, (120.0,))
+            _u(gl, prog, "glim_BPM", 1, (bpm,))
             _u(gl, prog, "glim_Beat", 1, (beat,))
             _u(gl, prog, "glim_BarPhase", 1, (beat / 4.0 - math.floor(beat / 4.0),))
             _u(gl, prog, "glim_Date", 4, (2026.0, 9.0, 20.0, 43200.0 + sim_time))

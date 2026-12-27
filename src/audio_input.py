@@ -320,7 +320,8 @@ class AudioEngine:
     the latest result is published whole (self.latest), for the render threads
     and the main thread to read without locks.
     latest: {"serial", "spectrum", "wave", "sources", "offsets", "beat"}, beat
-    being {"tempo", "position", "locked", "bar", "beat"}."""
+    being {"tempo", "position", "at", "locked", "moves", "bar_beat", "source"}
+    ("at": time.perf_counter() when position was read)."""
 
     TICK_S = 0.008
 
@@ -402,6 +403,7 @@ class AudioEngine:
         link = self.beat_source() if self.beat_source else None
         if link:                        # Ableton Link drives the beat while it has peers
             beat.update(link)
+        beat["at"] = time.perf_counter()
         offsets, actions = self.modulator.step(dict(a.sources), dict(a.hits), beat, dt)
         if actions:
             self.actions.extend(actions)
