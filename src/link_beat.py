@@ -12,7 +12,8 @@ at the beat where the session started playing.
 When the last other app goes (a network drop), Link's own timeline carries on
 at the last tempo and phase: the beat stays with it for HOLD_S while Link's
 networking is restarted every RETRY_S (a peer that dropped off Wi-Fi was seen
-not to come back by itself), until GIVE_UP_S.
+not to come back by itself), until GIVE_UP_S. It must stay off for a moment: Link
+ignores a switch off and on again at once.
 
 read() runs on the analysis thread (Link allows capturing the session state
 from any application thread); the rest on the main thread."""
@@ -50,12 +51,14 @@ class LinkBeat:
         self._lost_at = 0.0                 # when the last other app went (0: not lost)
         self._retry_at = 0.0
         self._peers = 0
+        self._restarting = False            # off since the last poll, to go on again at the next
 
     # ── Switches (main thread) ───────────────────────────────────────────────
 
     def set_enabled(self, on):
         self.enabled = bool(on)
         self._lost_at = 0.0
+        self._restarting = False
         self._link.enabled = self.enabled
 
     def set_sync(self, on):
@@ -70,6 +73,11 @@ class LinkBeat:
     @property
     def peers(self):
         return self._link.numPeers() if self.enabled else 0
+
+    @property
+    def lost(self):
+        """The other apps went, and GLim is looking for them (as poll last saw it)."""
+        return self._lost_at > 0
 
     @property
     def reconnecting(self):
@@ -98,6 +106,10 @@ class LinkBeat:
         window shows changed."""
         if not self.enabled:
             return False
+        if self._restarting:                # half a second off is enough for Link to notice
+            self._restarting = False
+            self._link.enabled = True
+            return False
         n, now = self._link.numPeers(), time.monotonic()
         changed = n != self._peers
         if n == 0 and self._peers > 0:
@@ -112,7 +124,7 @@ class LinkBeat:
             elif now >= self._retry_at:
                 self._retry_at = now + RETRY_S
                 self._link.enabled = False  # discovery again, as switching it off and on does
-                self._link.enabled = True
+                self._restarting = True
         return changed
 
     def status(self):

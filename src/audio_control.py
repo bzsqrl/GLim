@@ -301,8 +301,14 @@ class AudioControl:
         self._ticks += 1
         if self._ticks % TAP_CHECK_TICKS == 0:
             self._check_tap()
-        if self.link and self._ticks % LINK_POLL_TICKS == 0 and self.link.poll():
-            self._changed()
+        if self.link and self._ticks % LINK_POLL_TICKS == 0:
+            was = self.link.lost
+            if self.link.poll():
+                self._changed()
+            if self.link.lost != was:
+                self.log("Ableton Link: the other apps are gone; looking for them again" if self.link.lost else
+                         "Ableton Link: found the other apps again" if self.link.peers else
+                         "Ableton Link: no other apps found; no longer looking")
         actions, self.engine.actions = self.engine.actions, []
         ed = self.editor
         for a in actions:
