@@ -1,7 +1,7 @@
 # GLim's CI: the shader test suites on macOS and Windows, and on macOS the
 # packaged app and its self-test. GitHub's machines have no graphics card, so
 # shaders render in software: Apple's renderer on macOS, Mesa's llvmpipe on
-# Windows. The expected counts are the ones in CLAUDE.md; change both together.
+# Windows. The expected counts are the ones in AGENTS.md; change both together.
 name: ci
 
 on:
